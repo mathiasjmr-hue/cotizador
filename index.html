@@ -392,8 +392,10 @@ function calc(v,plan,plazo,Ein,usado){
     r.con=Object.assign({entrega:0,n,sinEnt:true,refN:k,ref:p.r,refM:meses(k),fin,finM},cuotasSE(T-fin-k*p.r,n));
     r.total=T;return r;
   }
-  const b=bonoUSD(v,false),{E,low}=entregaDe(Ein,p.e),reduce=b+(E-p.e);
-  Object.assign(r,{precio:p.t,precioL:"Precio del plan",bono:b,min:p.e,minTxt:"entrega del plan",E,low,pub:p});
+  // Familiar 2 con entrega menor a la del plan (pedido de Mathias 26/11/2026): se permite; lo que falta para llegar a la entrega del plan se suma a las cuotas (redondeadas hacia abajo a US$ 5) y el sobrante del redondeo va a la entrega; mantiene beneficios
+  const f2Bajo=plan==="F2"&&Ein!==null&&Ein<p.e;
+  const b=bonoUSD(v,false),{E,low}=f2Bajo?{E:Ein,low:false}:entregaDe(Ein,p.e),reduce=b+(E-p.e);
+  Object.assign(r,{precio:p.t,precioL:"Precio del plan",bono:b,min:p.e,minTxt:"entrega del plan",E,low,f2Bajo,pub:p});
   if(reduce===0){r.con={entrega:p.e,n,cuota:p.c,refN:k,ref:p.r,refM:meses(k),fin,finM};}
   else{const Q=n*p.c-reduce,c=f5(Math.max(Q,0)/n);r.con={entrega:E+Q-n*c,n,cuota:c,refN:k,ref:p.r,refM:meses(k),fin,finM};if(Q<=0)r.warn="La entrega y el bono cubren todas las cuotas.";}
   const Qs=n*p.c+k*p.r-reduce,cs=f5(Math.max(Qs,0)/n);
@@ -490,12 +492,13 @@ function render(){
   }else{
     $("entregaLbl").textContent=usado?"Entrega con usado (US$)":"Entrega (US$)";
     $("entrega").placeholder=num(r.min)+" (mínimo)";
-    $("minHint").textContent="Mínimo US$ "+num(r.min)+(CUR.gs?" ("+fmt(r.min)+")":"")+" ("+r.minTxt+"). La entrega se carga en US$. Vacío usa el mínimo. Las cuotas se redondean hacia abajo y la diferencia se suma a la entrega.";
+    $("minHint").textContent="Mínimo US$ "+num(r.min)+(CUR.gs?" ("+fmt(r.min)+")":"")+" ("+r.minTxt+"). La entrega se carga en US$. Vacío usa el mínimo."+(plan==="F2"||plan==="L"?" Se puede cargar menos: la diferencia va a las cuotas.":"")+" Las cuotas se redondean hacia abajo y la diferencia se suma a la entrega.";
   }
   $("usadoHint").textContent="Con usado, la lista financia hasta 60 meses y no incluye beneficios. Los otros planes los mantienen.";
   const al=$("alert");let w=r.warn;
   if(!w&&r.listaLow)w="La entrega está por debajo del mínimo de "+fmt(r.min)+". Así no incluye el 50% de la escritura.";
   else if(!w&&r.low)w="La entrega cargada está por debajo del mínimo. Calculé con "+fmt(r.min)+".";
+  else if(!w&&r.f2Bajo)w="Entrega menor a la del plan ("+fmt(r.min)+"): la diferencia se suma a las cuotas y el redondeo de las cuotas se agrega a la entrega.";
   else if(!w&&r.bajoMin)w="Entrega menor a la mínima ("+fmt(r.min)+"): se calcula con precio de lista + 7,9%, 48 cuotas, 4 refuerzos de 4% y refuerzo final de 25%.";
   al.hidden=!w;al.textContent=w||"";
   // Tarjetas
@@ -585,7 +588,7 @@ function mensaje(v,r){
 function pie(v){
   const base="Fuentes: listas de cada marca de septiembre y octubre 2026 (Fiat 2/7/2026, Volvo 10/9/2026 y 10/4/2026), planes Familiar 2 y Plus 3 de cada marca, Plan Eco I a IV y BMW Motorrad del 2/10/2026, y bonos del memo Garden 202/2026 (facturaciones del 2 al 30/11/2026). ";
   const reglas="Lista: entrega mínima "+(v.volvo?"15%":"10%")+" del precio sin bono; refuerzos opcionales de hasta 4% por año; contado: un solo pago y, con usado, la tasación se descuenta del precio contado hasta el 50%. ";
-  return base+reglas+"Familiar 2, Plus 3 y Eco usan los valores publicados; si la entrega es mayor o hay bono, la diferencia baja las cuotas. Modelos fuera de la tabla Eco: lista + 7,9%, entrega 10%, 4 refuerzos de 4%, refuerzo final 25% en la cuota 49. Sin entrega inicial: Eco = lista + 7,9%, refuerzo final 25%, 4 refuerzos de 4% y el resto en 48 cuotas; Plus 3 = precio del plan con sus refuerzos y refuerzo final, el resto en 36 cuotas; la 1ª cuota absorbe el redondeo. Plan Normal 48: precio de lista, entrega 10% (Volvo 15%), 4 refuerzos de 4%, refuerzo final 25% en la cuota 49, sin beneficios; opción sin refuerzos anuales: los 4 refuerzos pasan a las 48 cuotas y el refuerzo final se mantiene. Plan Campo: precio Familiar 2, entrega mínima 20% con cuotas semestrales o 30% con cuotas anuales, hasta 5 años. Cuotas y refuerzos redondeados hacia abajo a múltiplos de US$ 5 (refuerzo final a US$ 10); la diferencia se suma a la entrega. Lista: se financia hasta 60 meses con o sin usado; con usado o con entrega menor a la mínima no incluye el 50% de la escritura.";
+  return base+reglas+"Familiar 2, Plus 3 y Eco usan los valores publicados; si la entrega es mayor o hay bono, la diferencia baja las cuotas. Familiar 2 y Lista aceptan una entrega menor a la mínima: lo que falta se suma a las cuotas y el redondeo de las cuotas se agrega a la entrega. Modelos fuera de la tabla Eco: lista + 7,9%, entrega 10%, 4 refuerzos de 4%, refuerzo final 25% en la cuota 49. Sin entrega inicial: Eco = lista + 7,9%, refuerzo final 25%, 4 refuerzos de 4% y el resto en 48 cuotas; Plus 3 = precio del plan con sus refuerzos y refuerzo final, el resto en 36 cuotas; la 1ª cuota absorbe el redondeo. Plan Normal 48: precio de lista, entrega 10% (Volvo 15%), 4 refuerzos de 4%, refuerzo final 25% en la cuota 49, sin beneficios; opción sin refuerzos anuales: los 4 refuerzos pasan a las 48 cuotas y el refuerzo final se mantiene. Plan Campo: precio Familiar 2, entrega mínima 20% con cuotas semestrales o 30% con cuotas anuales, hasta 5 años. Cuotas y refuerzos redondeados hacia abajo a múltiplos de US$ 5 (refuerzo final a US$ 10); la diferencia se suma a la entrega. Lista: se financia hasta 60 meses con o sin usado; con usado o con entrega menor a la mínima no incluye el 50% de la escritura.";
 }
 $("modelo").onchange=()=>{S.i=+$("modelo").value;onVehicle();};
 ["bonoOn","usado","sinEnt","gsOn"].forEach(id=>$(id).onchange=render);
