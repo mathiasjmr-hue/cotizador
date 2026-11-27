@@ -389,7 +389,7 @@ function inc(plan,plazo,r){
   if(plan==="F2"||plan==="ECO"||plan==="CAMPO")return "Transferencia 100% y seguro por 1 año";
   if(plan==="P3")return "Transferencia 100%, seguro por 3 años y mantenimiento básico por 3 años";
   if(r&&(r.conUsado||r.sinEnt))return "";
-  if(plazo===0)return "Transferencia: 100% a cargo del cliente";
+  if(plazo===0)return ""; // Contado: no incluye beneficios (pedido de Mathias 27/11/2026)
   return r&&r.escr?"50% de la escritura":"Sin el 50% de la escritura (entrega menor a la mínima)";
 }
 // Pide la entrega: si está vacía o por debajo del mínimo, se usa el mínimo
