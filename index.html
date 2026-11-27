@@ -131,6 +131,44 @@ tr.sel td{font-weight:600;color:var(--accent)}
 .fgrid dt{color:var(--muted)}.fgrid dd{margin:0}
 .fsrc{font-size:12px;color:var(--muted);margin:10px 0 0}
 .qficha{font-size:13px;color:var(--muted);margin-top:4px;line-height:1.4;text-wrap:pretty}
+
+/* Búsqueda por rango de precio (27/11/2026) */
+.modes{display:grid;grid-template-columns:1fr 1fr;gap:6px;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:5px}
+.modes button{font:inherit;font-weight:700;font-size:15px;padding:10px 8px;border-radius:7px;border:0;background:transparent;color:var(--muted);cursor:pointer}
+.modes button[aria-pressed="true"]{background:var(--accent);color:var(--on-accent)}
+.rvals{display:flex;justify-content:space-between;align-items:end;gap:12px}
+.rvals div{display:grid;gap:2px}
+.rvals div:last-child{text-align:right}
+.rvals b{font-family:var(--display);font-size:22px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.1}
+.rvals .ax{font-size:12px}
+.dual{position:relative;height:34px;margin:4px 6px 0}
+.dual .trk{position:absolute;left:0;right:0;top:15px;height:4px;border-radius:9px;background:var(--line)}
+.dual .fill{position:absolute;top:15px;height:4px;border-radius:9px;background:var(--accent)}
+.dual input{position:absolute;left:-6px;width:calc(100% + 12px);top:0;height:34px;margin:0;background:none;pointer-events:none;-webkit-appearance:none;appearance:none}
+.dual input::-webkit-slider-thumb{-webkit-appearance:none;pointer-events:auto;width:26px;height:26px;border-radius:50%;background:var(--surface);border:3px solid var(--accent);cursor:grab;box-shadow:0 1px 4px rgba(0,0,0,.25)}
+.dual input::-moz-range-thumb{pointer-events:auto;width:20px;height:20px;border-radius:50%;background:var(--surface);border:3px solid var(--accent);cursor:grab}
+.dual input::-webkit-slider-runnable-track{background:none}
+.rquick{display:flex;flex-wrap:wrap;gap:6px}
+.rquick button{font:inherit;font-size:13px;font-weight:600;padding:6px 10px;border-radius:99px;border:1px solid var(--line);background:var(--bg);color:var(--fg);cursor:pointer}
+.ropts{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.rcount{display:flex;justify-content:space-between;align-items:baseline;gap:10px;padding:0 2px}
+.rcount b{font-family:var(--display);font-size:18px}
+.rcount span{font-size:13px;color:var(--muted)}
+.rlist{display:grid;gap:8px}
+.ritem{display:grid;grid-template-columns:1fr auto;gap:2px 12px;align-items:baseline;text-align:left;width:100%;font:inherit;color:var(--fg);background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px 14px;cursor:pointer}
+.ritem:hover{border-color:var(--accent)}
+.ritem .rm{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--accent)}
+.ritem .rn{font-weight:600;font-size:14px;line-height:1.3;text-wrap:pretty}
+.ritem .rp{grid-row:1 / span 2;grid-column:2;text-align:right;display:grid;gap:0;align-self:start}
+.ritem .rp b{font-family:var(--display);font-size:19px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.ritem .rp s{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+.ritem .rc{grid-column:1 / -1;font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
+.ritem .rc b{color:var(--fg)}
+.ritem .rt{grid-column:1 / -1;display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
+.ritem .rt .tag{font-size:11px;padding:2px 7px}
+.ritem .rt .tag.bn{background:var(--wa-soft);color:var(--wa);border-color:transparent}
+.back{justify-self:start;font:inherit;font-size:13px;font-weight:600;color:var(--accent);background:var(--accent-soft);border:0;border-radius:99px;padding:6px 12px;cursor:pointer}
+@media (max-width:600px){.ropts{grid-template-columns:1fr 1fr}}
 </style>
 
 <div class="wrap">
@@ -142,7 +180,48 @@ tr.sel td{font-weight:600;color:var(--accent)}
     <button type="button" class="thm" id="thm"></button>
   </header>
 
+  <div class="modes" role="group" aria-label="Buscar por">
+    <button type="button" data-mode="modelo" aria-pressed="true">Por modelo</button>
+    <button type="button" data-mode="rango" aria-pressed="false">Por rango de precio</button>
+  </div>
+
+  <section class="panel" id="rangoPanel" aria-label="Rango de precio" hidden>
+    <div>
+      <span class="lbl">Rango de precio con bono</span>
+      <div class="rvals">
+        <div><span class="hint" style="margin:0">Desde</span><b id="rDesdeTxt"></b></div>
+        <div><span class="hint" style="margin:0">Hasta</span><b id="rHastaTxt"></b></div>
+      </div>
+      <div class="dual"><div class="trk"></div><div class="fill" id="rFill"></div>
+        <input type="range" id="rDesde" aria-label="Desde"><input type="range" id="rHasta" aria-label="Hasta"></div>
+    </div>
+    <div class="rquick" id="rQuick"></div>
+    <div class="ropts">
+      <div><label for="rPlan">Plan</label>
+        <select id="rPlan">
+          <option value="ANY">Todos los planes</option>
+          <option value="L0">Contado</option>
+          <option value="L60">Normal 60 meses</option>
+          <option value="N48">Normal tipo Eco</option>
+          <option value="F2">Familiar 2</option>
+          <option value="P3">Plus 3</option>
+          <option value="ECO">Eco</option>
+        </select></div>
+      <div><label for="rOrden">Ordenar</label>
+        <select id="rOrden">
+          <option value="asc">Menor precio</option>
+          <option value="desc">Mayor precio</option>
+          <option value="cuota">Menor cuota</option>
+          <option value="marca">Marca</option>
+        </select></div>
+    </div>
+    <div><span class="lbl">Marcas</span><div class="chips" id="rMarcas"></div></div>
+  </section>
+  <div class="rcount" id="rCount" hidden></div>
+  <div class="rlist" id="rList" hidden></div>
+
   <section class="panel" aria-label="Vehículo">
+    <button type="button" class="back" id="backBtn" hidden>← Volver a la búsqueda por precio</button>
     <div>
       <span class="lbl" id="marcaLbl">Marca</span>
       <div class="chips" role="group" aria-labelledby="marcaLbl" id="marcas"></div>
@@ -622,6 +701,99 @@ $("copyBtn").onclick=()=>{
   const fallback=()=>{const s=getSelection(),rg=document.createRange();rg.selectNodeContents($("msg"));s.removeAllRanges();s.addRange(rg);btn.textContent="Texto seleccionado: copialo";setTimeout(()=>btn.textContent="Copiar texto",2500);};
   try{navigator.clipboard.writeText(t).then(ok,fallback);}catch(e){fallback();}
 };
+// ===== Búsqueda por rango de precio (pedido de Mathias 27/11/2026): todas las marcas mezcladas, en US$ =====
+const R={mode:"modelo",desde:25000,hasta:35000,plan:"ANY",orden:"asc",marcas:new Set(MARCAS),volver:false};
+const RSTEP=500,RMIN=10000,RMAX=150000;
+const toPos=x=>Math.round(Math.sqrt((x-RMIN)/(RMAX-RMIN))*1000),toVal=p=>Math.round((RMIN+(RMAX-RMIN)*(p/1000)**2)/RSTEP)*RSTEP;
+const RPLAN={L0:["L",0],L60:["L",60],N48:["N48",null],F2:["F2",null],P3:["P3",null],ECO:["ECO",null]};
+function rCalc(v,code){
+  const [plan,plazo]=RPLAN[code];
+  if(!planes(v).includes(plan))return null;
+  const gs=CUR.gs,se=S.se;CUR.gs=false;S.se=false;
+  let r;try{r=calc(v,plan,plazo,null,false);}finally{CUR.gs=gs;S.se=se;}
+  const o=r.contado?null:(plan==="P3"||plan==="ECO"||plan==="N48")?(r.con||r.sin):r.sin;
+  return {precio:r.precio,con:r.precio-r.bono,bono:r.bono,o,contado:r.contado,pago:r.pago};
+}
+function rItems(){
+  const out=[];
+  D.forEach((v,i)=>{
+    if(!R.marcas.has(v.marca))return;
+    let x;
+    if(R.plan==="ANY"){
+      // Precio de venta de lista (Normal) menos el bono; si no tiene lista, el primer plan disponible
+      const code=v.p?"L60":v.f2?"F2":v.p3?"P3":v.eco?"ECO":null;if(!code)return;
+      x=rCalc(v,code);
+    }else x=rCalc(v,R.plan);
+    if(!x)return;
+    const val=x.contado?x.pago:x.con;
+    if(val<R.desde||val>R.hasta)return;
+    out.push({v,i,x,val});
+  });
+  const k=R.orden;
+  out.sort((a,b)=>k==="desc"?b.val-a.val:k==="marca"?MARCAS.indexOf(a.v.marca)-MARCAS.indexOf(b.v.marca)||a.val-b.val:k==="cuota"?((a.x.o?a.x.o.cuota:1e9)-(b.x.o?b.x.o.cuota:1e9))||a.val-b.val:a.val-b.val);
+  return out;
+}
+const usd=n=>"US$ "+num(n);
+const gsAx=n=>`<i class="ax">≈ Gs. ${num(Math.round(n*(CUR.dia||GS)))}${CUR.dia?"":" a 7.500"}</i>`;
+function rRender(){
+  const d=$("rDesde"),h=$("rHasta");
+  d.value=toPos(R.desde);h.value=toPos(R.hasta);
+  const pct=x=>toPos(x)/10;
+  $("rFill").style.left=pct(R.desde)+"%";$("rFill").style.width=(pct(R.hasta)-pct(R.desde))+"%";
+  $("rDesdeTxt").innerHTML=usd(R.desde)+gsAx(R.desde);$("rHastaTxt").innerHTML=(R.hasta>=RMAX?usd(RMAX)+" o más":usd(R.hasta))+gsAx(R.hasta);
+  document.querySelectorAll("#rMarcas button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.m==="ALL"?R.marcas.size===MARCAS.length:R.marcas.size<MARCAS.length&&R.marcas.has(b.dataset.m)));
+  const hi=R.hasta>=RMAX?1e9:R.hasta,keep=R.hasta;R.hasta=hi;const it=rItems();R.hasta=keep;
+  const nm=new Set(it.map(x=>x.v.marca)).size;
+  $("rCount").innerHTML=`<b>${it.length} vehículo${it.length===1?"":"s"}</b><span>${nm} marca${nm===1?"":"s"} · tocá uno para ver el plan</span>`;
+  const plabel=R.plan==="ANY"?null:$("rPlan").selectedOptions[0].textContent;
+  $("rList").innerHTML=it.length?it.map(({v,i,x})=>{
+    const tags=[];
+    if(x.bono)tags.push(`<span class="tag bn">Bono ${usd(x.bono)}</span>`);
+    const ps=planes(v);
+    if(R.plan==="ANY"){if(ps.includes("F2"))tags.push(`<span class="tag on">Familiar 2</span>`);if(ps.includes("P3"))tags.push(`<span class="tag on">Plus 3</span>`);if(v.eco)tags.push(`<span class="tag on">Eco</span>`);}
+    if(v.sinIva)tags.push(`<span class="tag">Sin IVA</span>`);
+    const cuota=x.o?`<span class="rc">Entrega ${usd(x.o.entrega)} · <b>${x.o.n} cuotas de ${usd(x.o.cuota)}</b>${x.o.refN?" + refuerzos":""}</span>`:x.contado?`<span class="rc">Pago único contado</span>`:"";
+    return `<button type="button" class="ritem" data-i="${i}">
+      <span class="rm">${MNAME[v.marca]} · ${v.anio}</span>
+      <span class="rp">${x.bono?`<s>${usd(x.contado?x.precio:x.precio)}</s>`:""}<b>${usd(x.contado?x.pago:x.con)}</b></span>
+      <span class="rn">${esc(v.nombre)}</span>${cuota}
+      <span class="rt">${tags.join("")}</span></button>`;}).join("")
+    :`<div class="panel" style="text-align:center;color:var(--muted)">No hay vehículos en este rango${plabel?" con el plan "+plabel:""}. Probá ampliar el rango.</div>`;
+  document.querySelectorAll(".ritem").forEach(b=>b.onclick=()=>{
+    const v=D[+b.dataset.i];S.marca=v.marca;fillModels();S.i=+b.dataset.i;
+    if(R.plan!=="ANY"){const [p,n]=RPLAN[R.plan];S.plan=p;if(p==="L")S.plazo=n;}
+    $("entrega").value="";const ps=planes(v);if(!ps.includes(S.plan))S.plan=ps.includes("F2")?"F2":ps[0];
+    R.volver=true;setMode("modelo");render();window.scrollTo({top:0});
+  });
+}
+function setMode(m){
+  R.mode=m;
+  document.querySelectorAll(".modes button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.mode===m));
+  const rango=m==="rango";
+  ["rangoPanel","rCount","rList"].forEach(id=>$(id).hidden=!rango);
+  document.querySelectorAll(".wrap > section.panel:not(#rangoPanel), .wrap > .sheet, #foot").forEach(el=>el.hidden=rango);
+  if(rango){$("alert").hidden=true;rRender();}
+  $("backBtn").hidden=rango||!R.volver;
+}
+(function rInit(){
+  const d=$("rDesde"),h=$("rHasta");
+  [d,h].forEach(x=>{x.min=0;x.max=1000;x.step=1;});
+  d.oninput=()=>{R.desde=Math.min(toVal(+d.value),R.hasta-RSTEP);rRender();};
+  h.oninput=()=>{R.hasta=Math.max(toVal(+h.value),R.desde+RSTEP);rRender();};
+  $("rQuick").innerHTML=[[10000,20000],[20000,30000],[30000,40000],[40000,60000],[60000,150000]].map(([a,b])=>`<button type="button" data-a="${a}" data-b="${b}">${a/1000}–${b>=RMAX?"150+":b/1000} mil</button>`).join("");
+  document.querySelectorAll("#rQuick button").forEach(b=>b.onclick=()=>{R.desde=+b.dataset.a;R.hasta=+b.dataset.b;rRender();});
+  $("rMarcas").innerHTML=`<button type="button" data-m="ALL">Todas</button>`+MARCAS.map(m=>`<button type="button" data-m="${m}">${MNAME[m]}</button>`).join("");
+  document.querySelectorAll("#rMarcas button").forEach(b=>b.onclick=()=>{
+    const m=b.dataset.m;
+    if(m==="ALL")R.marcas=new Set(MARCAS);
+    else if(R.marcas.size===MARCAS.length)R.marcas=new Set([m]);
+    else{R.marcas.has(m)?R.marcas.delete(m):R.marcas.add(m);if(!R.marcas.size)R.marcas=new Set(MARCAS);}
+    rRender();});
+  $("rPlan").onchange=()=>{R.plan=$("rPlan").value;rRender();};
+  $("rOrden").onchange=()=>{R.orden=$("rOrden").value;rRender();};
+  document.querySelectorAll(".modes button").forEach(b=>b.onclick=()=>setMode(b.dataset.mode));
+  $("backBtn").onclick=()=>{setMode("rango");window.scrollTo({top:0});};
+})();
 buildList();
 S.marca="KIA";S.plan="F2";S.i=D.findIndex(v=>v.marca==="KIA"&&v.nombre==="NEW SELTOS EX 1.5 D AT 4X2 DIESEL CON TECHO");
 fillModels();onVehicle();
