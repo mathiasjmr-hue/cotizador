@@ -197,6 +197,7 @@ tr.sel td{font-weight:600;color:var(--accent)}
       <div>
         <label for="dia">Cotización del día (Gs. por US$)</label>
         <input id="dia" type="text" inputmode="numeric" autocomplete="off" placeholder="Ej. 7.950 (opcional, muestra el aprox. en Gs.)">
+        <p class="hint" id="diaHint">Consultar cotización en Garden, Tipo de Cambio Compra</p>
       </div>
     </div>
   </section>
@@ -292,7 +293,11 @@ function cuotasSE(T,n){const c=Math.floor(T/n);return {cuota:c,primera:T-c*(n-1)
 const parseE=()=>{const s=String($("entrega").value).replace(/[^\d]/g,"");return s===""?null:parseInt(s,10);};
 
 function planes(v){const o=[];if(v.p)o.push("L","N48");if(v.f2)o.push("F2");if(v.p3)o.push("P3");if(v.eco||v.p)o.push("ECO");if(v.f2||(v.p&&!v.volvo))o.push("CAMPO");return o;}
-function bonoUSD(v,contado){if(!v.b||!$("bonoOn").checked)return 0;return contado?v.b[0]*v.b[1]:v.b[0];}
+// Guaraníes fijo: precio y cuotas a 7.500; el bono se paga en Gs. a la cotización del día (vacío = 7.500).
+// Se lleva a "US$ a 7.500" para que el resto del cálculo no cambie: bono US$ × día / 7.500.
+const bonoGs=b=>CUR.gs&&CUR.dia?b*CUR.dia/GS:b;
+function bonoUSD(v,contado){if(!v.b||!$("bonoOn").checked)return 0;return bonoGs(contado?v.b[0]*v.b[1]:v.b[0]);}
+const bonoNota=()=>CUR.gs?" Bono convertido a "+(CUR.dia?"la cotización del día (Gs. "+num(CUR.dia)+" por US$)":"Gs. 7.500 por US$")+".":"";
 function inc(plan,plazo,r){
   if(plan==="N48")return "";
   if(plan==="F2"||plan==="ECO"||plan==="CAMPO")return "Transferencia 100% y seguro por 1 año";
@@ -460,14 +465,15 @@ function render(){
   if(v.f2)t.push(`<span class="tag on">Familiar 2</span>`);if(v.p3)t.push(`<span class="tag on">Plus 3</span>`);
   if(v.eco)t.push(`<span class="tag on">Eco (${v.eco.tab})</span>`);else if(v.p)t.push(`<span class="tag">Eco por sistema</span>`);
   $("tags").innerHTML=t.join("");
+  {const pl=S.plan,pz=pl==="L"?S.plazo:null;CUR.gs=$("gsOn").checked&&!(pl==="L"&&pz===0);}
+  CUR.dia=parseInt(String($("dia").value).replace(/[^\d]/g,""),10)||0;
   $("bonoBox").hidden=!v.b;
-  if(v.b)$("bonoTxt").innerHTML="Aplicar <b>bono noviembre "+fmt(v.b[0])+"</b>"+(v.b[1]<1?" ("+fmt(v.b[0]*v.b[1])+" al contado)":"")+". Facturando del 2 al 30/11/2026.";
+  if(v.b)$("bonoTxt").innerHTML="Aplicar <b>bono noviembre "+fmt(bonoGs(v.b[0]))+"</b>"+(CUR.gs?" (US$ "+num(v.b[0])+")":"")+(v.b[1]<1?" ("+fmt(bonoGs(v.b[0]*v.b[1]))+" al contado)":"")+". Facturando del 2 al 30/11/2026.";
   const plan=S.plan,plazo=plan==="L"?S.plazo:plan==="CAMPO"?S.anios:null;
   const esCont=plan==="L"&&plazo===0;
   $("gsBox").style.opacity=esCont?".45":"";$("gsOn").disabled=esCont;
   $("gsHint").textContent=esCont?"· no aplica al contado":"· Gs. 7.500 por US$";
-  CUR.gs=$("gsOn").checked&&!esCont;
-  CUR.dia=parseInt(String($("dia").value).replace(/[^\d]/g,""),10)||0;
+  $("dia").placeholder=CUR.gs?"Ej. 7.300 (vacío: bono a Gs. 7.500)":"Ej. 7.950 (opcional, muestra el aprox. en Gs.)";
   const seOk=sinEntAplica(plan,plazo,v);
   $("sinEntBox").hidden=!seOk;
   $("sinEntHint").textContent=plan==="ECO"?"· precio lista + 7,9%, todo en cuotas, mantiene los beneficios del plan":plan==="F2"||plan==="P3"?"· todo en cuotas, mantiene los beneficios del plan":"· todo en cuotas, sin beneficios";
@@ -529,7 +535,7 @@ function render(){
     $("fSrc").textContent="Fuente: "+ft.f+". Las especificaciones pueden cambiar sin previo aviso.";}
   $("qPlan").textContent=planTitulo(v,r).replace(" (sistema Eco)","");
   const hoy=new Date();$("qFecha").textContent="Cotización del "+hoy.getDate()+"/"+(hoy.getMonth()+1)+"/"+hoy.getFullYear();
-  $("qNote").textContent=(CUR.gs?"Valores en guaraníes a cotización fija de Gs. 7.500 por US$, ":"Valores en US$, ")+(v.sinIva?"sin IVA (vehículo híbrido/eléctrico)":"IVA incluido")+", sin interés."+(r.bono?" Bono válido para facturaciones hasta el 30/11/2026.":"")+(CUR.dia&&!CUR.gs?" El plan es en dólares. La cuota en guaraníes es un aproximado a la cotización del día (Gs. "+num(CUR.dia)+" por US$) y está sujeta a la variación del día.":"");
+  $("qNote").textContent=(CUR.gs?"Valores en guaraníes a cotización fija de Gs. 7.500 por US$, ":"Valores en US$, ")+(v.sinIva?"sin IVA (vehículo híbrido/eléctrico)":"IVA incluido")+", sin interés."+(r.bono?" Bono válido para facturaciones hasta el 30/11/2026."+bonoNota():"")+(CUR.dia&&!CUR.gs?" El plan es en dólares. La cuota en guaraníes es un aproximado a la cotización del día (Gs. "+num(CUR.dia)+" por US$) y está sujeta a la variación del día.":"");
   // Tabla
   const rows=[];
   ps.forEach(p=>{
@@ -582,7 +588,7 @@ function mensaje(v,r){
   }
   const incT=inc(r.plan,r.plazo,r);L.push("");if(incT)L.push((r.plan==="L"&&r.plazo>0&&!r.escr?"":"Incluye: ")+incT+".");
   L.push((CUR.gs?"Precios en guaraníes (cotización fija Gs. 7.500 por dólar), ":"Precios en dólares, ")+(v.sinIva?"sin IVA (vehículo híbrido/eléctrico)":"IVA incluido")+", sin interés.");
-  if(r.bono)L.push("Bono válido para facturaciones hasta el 30/11/2026.");
+  if(r.bono)L.push("Bono válido para facturaciones hasta el 30/11/2026."+bonoNota());
   return L.join("\n");
 }
 function pie(v){
