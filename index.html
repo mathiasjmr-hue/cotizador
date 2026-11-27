@@ -301,7 +301,7 @@ function planes(v){const o=[];if(v.p)o.push("L","N48");if(v.f2)o.push("F2");if(v
 const bonoGs=b=>CUR.gs?(CUR.dia?b*CUR.dia/GS:0):b;
 function bonoUSD(v,contado){if(!v.b||!$("bonoOn").checked)return 0;return bonoGs(contado?v.b[0]*v.b[1]:v.b[0]);}
 const faltaDia=v=>CUR.gs&&!CUR.dia&&!!v.b&&$("bonoOn").checked;
-const bonoNota=()=>CUR.gs&&CUR.dia?" Bono convertido a la cotización del día (Gs. "+num(CUR.dia)+" por US$).":"";
+const bonoNota=()=>CUR.gs&&CUR.dia?" Bono sujeto a variación de la cotización del día.":"";
 function inc(plan,plazo,r){
   if(plan==="N48")return "";
   if(plan==="F2"||plan==="ECO"||plan==="CAMPO")return "Transferencia 100% y seguro por 1 año";
