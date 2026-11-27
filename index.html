@@ -569,7 +569,7 @@ function precioTxt(L,nom,r){
 function mensaje(v,r){
   const nom=$("cliente").value.trim();
   const ft=FT[v.anio+"|"+v.nombre];
-  const L=[(nom?"Hola "+nom+"!":"Hola!")+" Te paso la cotización:","","*"+vehiculoTxt(v)+"*"].concat(ft?[ft.r]:[],["Plan: "+planTitulo(v,r).replace(" (sistema Eco)","")]);
+  const L=["*"+vehiculoTxt(v).replace(MNAME[v.marca],MNAME[v.marca].toUpperCase())+"*"].concat(ft?["","*Equipamiento Destacado*","Motor: "+ft.r]:[],["","Plan: "+planTitulo(v,r).replace(" (sistema Eco)",""),""]);
   if(r.contado){
     precioTxt(L,"Precio contado",r);
     if(r.usado)L.push("Usado: − "+fmt(r.usado));
