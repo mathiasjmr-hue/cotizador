@@ -105,6 +105,8 @@ select:focus,input:focus,button:focus-visible,a:focus-visible{outline:2px solid 
 .btn{font:inherit;font-weight:600;font-size:15px;border-radius:8px;padding:11px 16px;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line);background:var(--surface);color:var(--fg)}
 .btn.go{background:var(--wa);border-color:var(--wa);color:var(--on-accent)}
 .btn:hover{filter:brightness(1.05)}
+.lock{opacity:.35;pointer-events:none;user-select:none}
+.need{border-color:var(--warn)!important;box-shadow:0 0 0 1px var(--warn) inset}
 .tablewrap{overflow-x:auto}
 table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:14px}
 th{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);text-align:right;font-weight:600;padding:8px;border-bottom:1px solid var(--line);white-space:nowrap}
@@ -295,9 +297,11 @@ const parseE=()=>{const s=String($("entrega").value).replace(/[^\d]/g,"");return
 function planes(v){const o=[];if(v.p)o.push("L","N48");if(v.f2)o.push("F2");if(v.p3)o.push("P3");if(v.eco||v.p)o.push("ECO");if(v.f2||(v.p&&!v.volvo))o.push("CAMPO");return o;}
 // Guaraníes fijo: precio y cuotas a 7.500; el bono se paga en Gs. a la cotización del día (vacío = 7.500).
 // Se lleva a "US$ a 7.500" para que el resto del cálculo no cambie: bono US$ × día / 7.500.
-const bonoGs=b=>CUR.gs&&CUR.dia?b*CUR.dia/GS:b;
+// Sin cotización del día cargada NO se resta el bono en guaraníes (pedido de Mathias, para evitar errores).
+const bonoGs=b=>CUR.gs?(CUR.dia?b*CUR.dia/GS:0):b;
 function bonoUSD(v,contado){if(!v.b||!$("bonoOn").checked)return 0;return bonoGs(contado?v.b[0]*v.b[1]:v.b[0]);}
-const bonoNota=()=>CUR.gs?" Bono convertido a "+(CUR.dia?"la cotización del día (Gs. "+num(CUR.dia)+" por US$)":"Gs. 7.500 por US$")+".":"";
+const faltaDia=v=>CUR.gs&&!CUR.dia&&!!v.b&&$("bonoOn").checked;
+const bonoNota=()=>CUR.gs&&CUR.dia?" Bono convertido a la cotización del día (Gs. "+num(CUR.dia)+" por US$).":"";
 function inc(plan,plazo,r){
   if(plan==="N48")return "";
   if(plan==="F2"||plan==="ECO"||plan==="CAMPO")return "Transferencia 100% y seguro por 1 año";
@@ -468,12 +472,12 @@ function render(){
   {const pl=S.plan,pz=pl==="L"?S.plazo:null;CUR.gs=$("gsOn").checked&&!(pl==="L"&&pz===0);}
   CUR.dia=parseInt(String($("dia").value).replace(/[^\d]/g,""),10)||0;
   $("bonoBox").hidden=!v.b;
-  if(v.b)$("bonoTxt").innerHTML="Aplicar <b>bono noviembre "+fmt(bonoGs(v.b[0]))+"</b>"+(CUR.gs?" (US$ "+num(v.b[0])+")":"")+(v.b[1]<1?" ("+fmt(bonoGs(v.b[0]*v.b[1]))+" al contado)":"")+". Facturando del 2 al 30/11/2026.";
+  if(v.b)$("bonoTxt").innerHTML=(CUR.gs&&!CUR.dia?"Aplicar <b>bono noviembre US$ "+num(v.b[0])+"</b>. Cargá la cotización del día para restarlo en guaraníes.":"Aplicar <b>bono noviembre "+fmt(bonoGs(v.b[0]))+"</b>"+(CUR.gs?" (US$ "+num(v.b[0])+")":"")+(v.b[1]<1?" ("+fmt(bonoGs(v.b[0]*v.b[1]))+" al contado)":"")+". Facturando del 2 al 30/11/2026.");
   const plan=S.plan,plazo=plan==="L"?S.plazo:plan==="CAMPO"?S.anios:null;
   const esCont=plan==="L"&&plazo===0;
   $("gsBox").style.opacity=esCont?".45":"";$("gsOn").disabled=esCont;
   $("gsHint").textContent=esCont?"· no aplica al contado":"· Gs. 7.500 por US$";
-  $("dia").placeholder=CUR.gs?"Ej. 7.300 (vacío: bono a Gs. 7.500)":"Ej. 7.950 (opcional, muestra el aprox. en Gs.)";
+  $("dia").placeholder=CUR.gs?"Obligatoria para el bono. Ej. 7.300":"Ej. 7.950 (opcional, muestra el aprox. en Gs.)";
   const seOk=sinEntAplica(plan,plazo,v);
   $("sinEntBox").hidden=!seOk;
   $("sinEntHint").textContent=plan==="ECO"?"· precio lista + 7,9%, todo en cuotas, mantiene los beneficios del plan":plan==="F2"||plan==="P3"?"· todo en cuotas, mantiene los beneficios del plan":"· todo en cuotas, sin beneficios";
@@ -501,7 +505,8 @@ function render(){
     $("minHint").textContent="Mínimo US$ "+num(r.min)+(CUR.gs?" ("+fmt(r.min)+")":"")+" ("+r.minTxt+"). La entrega se carga en US$. Vacío usa el mínimo."+(plan==="F2"||plan==="L"?" Se puede cargar menos: la diferencia va a las cuotas.":"")+" Las cuotas se redondean hacia abajo y la diferencia se suma a la entrega.";
   }
   $("usadoHint").textContent="Con usado, el plan Normal financia hasta 60 meses y no incluye beneficios. Los otros planes los mantienen.";
-  const al=$("alert");let w=r.warn;
+  const al=$("alert");let w=r.warn;const fd=faltaDia(v);
+  if(fd)w="Cargá la cotización del día para aplicar el bono en guaraníes (consultar en Garden, Tipo de Cambio Compra). Hasta entonces no se puede enviar ni capturar la cotización.";
   if(!w&&r.listaLow)w="La entrega está por debajo del mínimo de "+fmt(r.min)+". Así no incluye el 50% de la escritura.";
   else if(!w&&r.low)w="La entrega cargada está por debajo del mínimo. Calculé con "+fmt(r.min)+".";
   else if(!w&&r.f2Bajo)w="Entrega menor a la del plan ("+fmt(r.min)+"): la diferencia se suma a las cuotas y el redondeo de las cuotas se agrega a la entrega.";
@@ -554,7 +559,9 @@ function render(){
   CUR.gs=gsSel;
   document.querySelectorAll("#tbody tr").forEach(tr=>tr.onclick=()=>{S.plan=tr.dataset.p;if(tr.dataset.p==="L")S.plazo=+tr.dataset.n;if(tr.dataset.p==="CAMPO")S.anios=+tr.dataset.n;render();window.scrollTo({top:0,behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth"});});
   // WhatsApp
-  const txt=mensaje(v,r);$("msg").textContent=txt;
+  const txt=fd?"Cargá la cotización del día para aplicar el bono en guaraníes.":mensaje(v,r);$("msg").textContent=txt;
+  $("dia").classList.toggle("need",fd);["sheet","waBtn","copyBtn","msg"].forEach(id=>$(id).classList.toggle("lock",fd));
+  $("waBtn").setAttribute("aria-disabled",fd?"true":"false");$("copyBtn").disabled=fd;
   $("waBtn").href="https://wa.me/"+telefono()+"?text="+encodeURIComponent(txt);
   $("foot").textContent=pie(v);
 }
