@@ -353,6 +353,13 @@ const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",
 const IDX={60:0,48:1,36:2,24:3,12:4,0:5};
 const PLAN_NAMES={L:"Normal",N48:"Normal tipo Eco",F2:"Familiar 2",P3:"Plus 3",ECO:"Eco",CAMPO:"Campo"};
 const PLAN_SUB={L:"12 a 60 meses",N48:"48 cuotas, precio lista",F2:"60 cuotas",P3:"36 cuotas",ECO:"48 cuotas",CAMPO:"semestral o anual"};
+// Volvo: Familiar 2 y Plus 3 calculados (pedido de Mathias 30/11/2026). Precio del plan = lista 60M + 7,9%; entrega mínima 15%;
+// refuerzos anuales 4% (Familiar 2: 5 en 60 cuotas; Plus 3: 3 en 36 cuotas) y Plus 3 con refuerzo final 36% (mes 37). La entrega absorbe el redondeo.
+D.forEach(v=>{if(!v.volvo||!v.p)return;
+  const T=Math.round(v.p[0]*1.079),e0=Math.round(T*.15),r=Math.round(T*.04),f=Math.round(T*.36);
+  const c2=Math.floor((T-e0-5*r)/60),c3=Math.floor((T-e0-3*r-f)/36);
+  if(!v.f2)v.f2={n:v.nombre,t:T,e:T-60*c2-5*r,c:c2,r,a:v.anio};
+  if(!v.p3)v.p3={n:v.nombre,t:T,e:T-36*c3-3*r-f,c:c3,r,f,a:v.anio};});
 const MARCAS=["KIA","CHEVROLET","NISSAN","JEEP","RAM","FIAT","CHERY","MAZDA","ICAUR","VOLVO","MINI","BMW MOTORRAD"];
 const MNAME={KIA:"Kia",CHEVROLET:"Chevrolet",NISSAN:"Nissan",JEEP:"Jeep",RAM:"Ram",FIAT:"Fiat",CHERY:"Chery",MAZDA:"Mazda",ICAUR:"iCaur",VOLVO:"Volvo",MINI:"Mini","BMW MOTORRAD":"BMW Motorrad"};
 const GS=7500;
@@ -377,7 +384,7 @@ function cuotasSE(T,n){const c=Math.floor(T/n);return {cuota:c,primera:T-c*(n-1)
 const parseE=()=>{const s=String($("entrega").value).replace(/[^\d]/g,"");return s===""?null:parseInt(s,10);};
 
 // BMW Motorrad (v.mx=48, regla de Mathias 27/11/2026): plazo máximo 48 meses; Normal y Familiar 2 (48 cuotas) para todos; Eco solo modelos de la tabla Eco; sin Normal tipo Eco, Plus 3 ni Campo
-function planes(v){const o=[];if(v.p)o.push("L");if(v.p&&!v.mx)o.push("N48");if(v.f2)o.push("F2");if(v.p3&&!v.mx)o.push("P3");if(v.eco||(v.p&&!v.mx))o.push("ECO");if(!v.mx&&(v.f2||(v.p&&!v.volvo)))o.push("CAMPO");return o;}
+function planes(v){const o=[];if(v.p)o.push("L");if(v.p&&!v.mx)o.push("N48");if(v.f2)o.push("F2");if(v.p3&&!v.mx)o.push("P3");if(v.eco||(v.p&&!v.mx))o.push("ECO");if(!v.mx&&!v.volvo&&(v.f2||v.p))o.push("CAMPO");return o;}
 const psub=(v,p)=>p==="F2"&&v.f2&&v.f2.nC?v.f2.nC+" cuotas":p==="L"&&v.mx?"12 a "+v.mx+" meses":PLAN_SUB[p];
 // Guaraníes fijo: precio y cuotas a 7.500; el bono se paga en Gs. a la cotización del día (vacío = 7.500).
 // Se lleva a "US$ a 7.500" para que el resto del cálculo no cambie: bono US$ × día / 7.500.
