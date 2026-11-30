@@ -52,7 +52,7 @@ function publicUser(u, s, now) {
 // Lo que ve el comprador de su pedido: sin el reparto interno del dinero.
 function buyerView(o) {
   return {
-    code: o.public_code, item_title: o.item_title, qty: o.qty, total_pyg: o.total_pyg,
+    code: o.public_code, kind: o.kind, item_title: o.item_title, qty: o.qty, total_pyg: o.total_pyg,
     status: o.status, tracking: o.tracking, gateway: o.gateway,
     created_at: o.created_at, paid_at: o.paid_at, shipped_at: o.shipped_at, delivered_at: o.delivered_at,
   };
@@ -428,7 +428,8 @@ export function createApp(db, cfg) {
     const disponible = db.prepare(
       'SELECT COALESCE(SUM(amount_pyg), 0) AS t FROM ledger WHERE user_id IS NOT NULL AND available_at <= ?'
     ).get(ctx.now).t;
-    const pedidos = db.prepare('SELECT status, COUNT(*) AS n FROM orders GROUP BY status').all();
+    // Solo ventas: los pagos del plan Pro no se envían y ya figuran en los ingresos.
+    const pedidos = db.prepare(`SELECT status, COUNT(*) AS n FROM orders WHERE kind = 'venta' GROUP BY status`).all();
     return { data: { ingresos, saldo_usuarios: { retenido, disponible }, pedidos } };
   });
 
