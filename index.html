@@ -267,6 +267,13 @@ tr.sel td{font-weight:600;color:var(--accent)}
         <div class="seg refs" role="group" aria-labelledby="refDestLbl" id="refDest" style="margin-top:0"></div>
       </div>
     </div>
+    <div class="two" id="cuoBox" hidden>
+      <div>
+        <label for="cuoIn" id="cuoLbl">Cuota que pide el cliente (US$)</label>
+        <input id="cuoIn" type="text" inputmode="numeric" autocomplete="off" placeholder="Opcional">
+        <p class="hint" id="cuoHint"></p>
+      </div>
+    </div>
     <label class="check sw" for="sinEnt" id="sinEntBox" hidden>
       <input type="checkbox" id="sinEnt" role="switch"><span><b>Sin entrega inicial</b> <span class="hint" id="sinEntHint" style="display:inline;margin:0"></span></span>
     </label>
@@ -544,6 +551,18 @@ function ajRef(o,Rin){
   else{const Q=o.cuota*o.n+d,c=fU(Q/o.n);o.entrega+=Q-c*o.n;o.cuota=c;}
   return {max,R,d,k};
 }
+// Cuota deseada (pedido de Mathias 1/12/2026): el cliente pide un monto de cuota; la diferencia se pasa a la entrega.
+// Más baja = sube la entrega. Más alta = baja la entrega, nunca por debajo de la entrega mínima del plan.
+let CUO_GS=false;
+function syncCuo(){if(CUO_GS===CUR.gs)return;const s=String($("cuoIn").value).replace(/[^\d]/g,"");
+  if(s!==""){const x=+s;$("cuoIn").value=num(CUR.gs?x*GS:Math.round(x/GS));}CUO_GS=CUR.gs;}
+const parseCuo=()=>{const s=String($("cuoIn").value).replace(/[^\d]/g,"");if(s==="")return null;const x=parseInt(s,10);return CUR.gs?x/GS:x;};
+function ajCuo(o,C,min){
+  if(!o||o.sinEnt||C===null||C<=0)return null;
+  let c=C,tope=false;const E=o.entrega+o.n*(o.cuota-c);
+  if(E<min){c=o.cuota+Math.floor((o.entrega-min)/o.n);tope=true;if(c<o.cuota)c=o.cuota;}
+  o.entrega+=o.n*(o.cuota-c);o.cuota=c;return {tope};
+}
 function planTitulo(v,r){
   if(r.plan==="L")return r.plazo===0?"Contado":"Plan Normal "+r.plazo+" meses";
   if(r.plan==="ECO")return r.sistema?"Plan Eco (sistema Eco)":"Plan Eco";
@@ -576,7 +595,7 @@ function fillModels(){
     sel.appendChild(g);});
 }
 function onVehicle(){
-  const v=D[S.i];$("entrega").value="";$("refIn").value="";
+  const v=D[S.i];$("entrega").value="";$("refIn").value="";$("cuoIn").value="";
   const ps=planes(v);if(!ps.includes(S.plan))S.plan=ps[0];
   render();
 }
@@ -631,6 +650,12 @@ function render(){
     $("refHint").textContent="Máximo "+fmt(RA.max)+" por refuerzo (4% del valor). Vacío usa el máximo."+(RA.d?" Se pasan "+fmt(RA.d)+" ("+RA.k+" × "+fmt(RA.max-RA.R)+") a "+(REF_DEST==="entrega"&&!r.con.sinEnt?"la entrega.":"las cuotas."):"");
     if(RA.tope&&!r.warn)r.warn="El refuerzo anual no puede superar el 4%: se usa el máximo de "+fmt(RA.max)+".";
   }
+  // Cuota deseada
+  const cuoOk=!r.contado&&!se;$("cuoBox").hidden=!cuoOk;
+  if(cuoOk){syncCuo();const C=parseCuo();const a=ajCuo(r.sin,C,r.min),b=ajCuo(r.con,C,r.min);
+    $("cuoLbl").textContent="Cuota que pide el cliente ("+(CUR.gs?"Gs.":"US$")+")";
+    $("cuoHint").textContent="Opcional. Se arma con esa cuota y la diferencia se pasa a la entrega. La entrega no puede quedar por debajo del mínimo ("+fmt(r.min)+").";
+    if(((a&&a.tope)||(b&&b.tope))&&!r.warn)r.warn="Con esa cuota la entrega quedaría por debajo del mínimo de "+fmt(r.min)+": se usa la cuota más alta posible.";}
   // Plus 3, Eco y Normal tipo Eco: una sola opción, con refuerzos por defecto; la pestaña cambia a sin refuerzos anuales
   const conRef=plan==="P3"||plan==="ECO"||plan==="N48";
   $("refs").hidden=!conRef;
@@ -762,6 +787,8 @@ $("dia").addEventListener("input",()=>{try{localStorage.setItem("cotDia",$("dia"
 $("dia").addEventListener("blur",()=>{const d=parseInt(String($("dia").value).replace(/[^\d]/g,""),10);$("dia").value=d?num(d):"";});
 $("entrega").addEventListener("input",render);
 $("refIn").addEventListener("input",render);
+$("cuoIn").addEventListener("input",render);
+$("cuoIn").addEventListener("blur",()=>{const s=String($("cuoIn").value).replace(/[^\d]/g,"");$("cuoIn").value=s===""?"":num(+s);});
 $("refIn").addEventListener("blur",()=>{const s=String($("refIn").value).replace(/[^\d]/g,"");$("refIn").value=s===""?"":num(+s);});
 $("entrega").addEventListener("blur",()=>{const e=parseRaw();$("entrega").value=e===null?"":num(e);});
 ["cliente","tel"].forEach(id=>$(id).addEventListener("input",render));
