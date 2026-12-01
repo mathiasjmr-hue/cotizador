@@ -417,7 +417,7 @@ const bonoNota=()=>CUR.gs&&CUR.dia?" Bono sujeto a variación de la cotización 
 function inc(plan,plazo,r){
   if(plan==="N48")return "";
   if(plan==="F2"||plan==="ECO"||plan==="CAMPO")return "Transferencia 100% y seguro por 1 año con franquicia";
-  if(plan==="P3")return "Transferencia 100%, seguro por 3 años con franquicia y mantenimiento básico por 3 años";
+  if(plan==="P3")return "Transferencia 100%, seguro por 3 años con franquicia y mantenimiento básico por 3 años o 100.000 km";
   if(r&&(r.conUsado||r.sinEnt||r.noEscr))return ""; // BMW Motorrad: el cliente paga 100% de la transferencia (lista 16/11/2026)
   if(plazo===0)return ""; // Contado: no incluye beneficios (pedido de Mathias 27/11/2026)
   return r&&r.escr?"50% de la escritura":"Sin el 50% de la escritura (entrega menor a la mínima)";
