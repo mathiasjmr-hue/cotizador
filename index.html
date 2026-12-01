@@ -255,6 +255,17 @@ tr.sel td{font-weight:600;color:var(--accent)}
       <div class="seg terms" role="group" aria-label="Plazo del plan Normal" id="terms"></div>
       <div class="seg refs" role="group" aria-label="Refuerzos" id="refs" hidden></div>
     </div>
+    <div class="two" id="refBox" hidden>
+      <div>
+        <label for="refIn" id="refLbl">Refuerzo anual (US$)</label>
+        <input id="refIn" type="text" inputmode="numeric" autocomplete="off">
+        <p class="hint" id="refHint"></p>
+      </div>
+      <div>
+        <span class="lbl" id="refDestLbl">La diferencia va a</span>
+        <div class="seg refs" role="group" aria-labelledby="refDestLbl" id="refDest" style="margin-top:0"></div>
+      </div>
+    </div>
     <label class="check sw" for="sinEnt" id="sinEntBox" hidden>
       <input type="checkbox" id="sinEnt" role="switch"><span><b>Sin entrega inicial</b> <span class="hint" id="sinEntHint" style="display:inline;margin:0"></span></span>
     </label>
@@ -514,6 +525,24 @@ function calc(v,plan,plazo,Ein,usado){
   r.total=n*p.c+k*p.r+fin+p.e-b;
   return r;
 }
+// Refuerzos anuales editables (pedido de Mathias 1/12/2026): cada refuerzo puede ser menor, nunca más del 4% que calcula el plan.
+// Lo que no se refuerza (refuerzos × diferencia) se suma a las cuotas (redondeo a la entrega) o a la entrega.
+let REF_DEST="cuotas",REF_GS=false;
+// Al cambiar de moneda se convierte el refuerzo cargado (US$ ↔ Gs. a 7.500)
+function syncRef(){if(REF_GS===CUR.gs)return;const s=String($("refIn").value).replace(/[^\d]/g,"");
+  if(s!==""){const x=+s;$("refIn").value=num(CUR.gs?x*GS:Math.round(x/GS));}REF_GS=CUR.gs;}
+const parseRef=()=>{const s=String($("refIn").value).replace(/[^\d]/g,"");if(s==="")return null;const x=parseInt(s,10);return CUR.gs?x/GS:x;};
+function ajRef(o,Rin){
+  if(!o||!o.refN)return null;
+  const max=o.ref,k=o.refN;
+  if(Rin===null||Rin>=max)return {max,R:max,d:0,tope:Rin!==null&&Rin>max};
+  const R=fU(Rin),d=k*(max-R);
+  o.ref=R;if(R===0){o.refN=0;}
+  if(REF_DEST==="entrega"&&!o.sinEnt)o.entrega+=d;
+  else if(o.sinEnt)Object.assign(o,cuotasSE(o.primera+o.cuota*(o.n-1)+d,o.n));
+  else{const Q=o.cuota*o.n+d,c=fU(Q/o.n);o.entrega+=Q-c*o.n;o.cuota=c;}
+  return {max,R,d,k};
+}
 function planTitulo(v,r){
   if(r.plan==="L")return r.plazo===0?"Contado":"Plan Normal "+r.plazo+" meses";
   if(r.plan==="ECO")return r.sistema?"Plan Eco (sistema Eco)":"Plan Eco";
@@ -546,7 +575,7 @@ function fillModels(){
     sel.appendChild(g);});
 }
 function onVehicle(){
-  const v=D[S.i];$("entrega").value="";
+  const v=D[S.i];$("entrega").value="";$("refIn").value="";
   const ps=planes(v);if(!ps.includes(S.plan))S.plan=ps[0];
   render();
 }
@@ -587,6 +616,20 @@ function render(){
   const se=seOk&&$("sinEnt").checked;S.se=se;
   $("entBox").hidden=se;
   const r=calc(v,plan,plazo,Ein,se?false:usado);
+  // Refuerzo anual editable: se aplica a la opción con refuerzos (no contado, no Campo)
+  const conRef0=plan==="P3"||plan==="ECO"||plan==="N48";
+  const refOk=!r.contado&&plan!=="CAMPO"&&!!(r.con&&r.con.refN)&&(!conRef0||S.ref==="con");
+  $("refBox").hidden=!refOk;let RA=null;
+  if(refOk){
+    syncRef();if(r.con.sinEnt)REF_DEST="cuotas";
+    RA=ajRef(r.con,parseRef());
+    $("refLbl").textContent="Refuerzo anual ("+(CUR.gs?"Gs.":"US$")+")";
+    $("refIn").placeholder=num(CUR.gs?RA.max*GS:RA.max)+" (máximo 4%)";
+    $("refDest").innerHTML=[["cuotas","Cuotas"],["entrega","Entrega"]].map(([k,t])=>`<button type="button" data-d="${k}" aria-pressed="${k===REF_DEST}" ${k==="entrega"&&r.con.sinEnt?"disabled":""}>${t}</button>`).join("");
+    document.querySelectorAll("#refDest button").forEach(b=>b.onclick=()=>{REF_DEST=b.dataset.d;render();});
+    $("refHint").textContent="Máximo "+fmt(RA.max)+" por refuerzo (4% del valor). Vacío usa el máximo."+(RA.d?" Se pasan "+fmt(RA.d)+" ("+RA.k+" × "+fmt(RA.max-RA.R)+") a "+(REF_DEST==="entrega"&&!r.con.sinEnt?"la entrega.":"las cuotas."):"");
+    if(RA.tope&&!r.warn)r.warn="El refuerzo anual no puede superar el 4%: se usa el máximo de "+fmt(RA.max)+".";
+  }
   // Plus 3, Eco y Normal tipo Eco: una sola opción, con refuerzos por defecto; la pestaña cambia a sin refuerzos anuales
   const conRef=plan==="P3"||plan==="ECO"||plan==="N48";
   $("refs").hidden=!conRef;
@@ -705,7 +748,7 @@ function mensaje(v,r){
 function pie(v){
   const base="Fuentes: listas de cada marca de septiembre y octubre 2026 (Fiat 2/7/2026, Volvo 10/9/2026 y 10/4/2026), planes Familiar 2 y Plus 3 de cada marca, Plan Eco I a IV y BMW Motorrad del 2/10/2026, BMW Motorrad del 16/11/2026 (hasta 48 meses), Mini del 24/7/2026, sin bonos vigentes (los de noviembre, memo Garden 202/2026, vencieron el 30/11/2026). ";
   const reglas="Plan Normal: entrega mínima "+(v.volvo?"15%":"10%")+" del precio sin bono; refuerzos opcionales de hasta 4% por año; contado: un solo pago y, con usado, la tasación se descuenta del precio contado hasta el 50%. ";
-  return base+reglas+"Familiar 2, Plus 3 y Eco usan los valores publicados; si la entrega es mayor o hay bono, la diferencia baja las cuotas. Familiar 2 y Normal aceptan una entrega menor a la mínima: lo que falta se suma a las cuotas y el redondeo de las cuotas se agrega a la entrega. Modelos fuera de la tabla Eco: lista + 7,9%, entrega 10%, 4 refuerzos de 4%, refuerzo final 25% en la cuota 49. Sin entrega inicial: Eco = lista + 7,9%, refuerzo final 25%, 4 refuerzos de 4% y el resto en 48 cuotas; Plus 3 = precio del plan con sus refuerzos y refuerzo final, el resto en 36 cuotas; la 1ª cuota absorbe el redondeo. Plan Normal tipo Eco: precio de lista, entrega 10% (Volvo 15%), 4 refuerzos de 4%, refuerzo final 25% en la cuota 49, sin beneficios; opción sin refuerzos anuales: los 4 refuerzos pasan a las 48 cuotas y el refuerzo final se mantiene. Plan Campo: precio Familiar 2, entrega mínima 20% con cuotas semestrales o 30% con cuotas anuales, hasta 5 años. Con bono, los refuerzos anuales de 4% se calculan sobre el precio con el bono aplicado. Cuotas, refuerzos y refuerzo final redondeados hacia abajo a dólares enteros; la diferencia se suma a la entrega. Plan Normal: se financia hasta 60 meses con o sin usado; con usado o con entrega menor a la mínima no incluye el 50% de la escritura.";
+  return base+reglas+"Familiar 2, Plus 3 y Eco usan los valores publicados; si la entrega es mayor o hay bono, la diferencia baja las cuotas. Familiar 2 y Normal aceptan una entrega menor a la mínima: lo que falta se suma a las cuotas y el redondeo de las cuotas se agrega a la entrega. Modelos fuera de la tabla Eco: lista + 7,9%, entrega 10%, 4 refuerzos de 4%, refuerzo final 25% en la cuota 49. Sin entrega inicial: Eco = lista + 7,9%, refuerzo final 25%, 4 refuerzos de 4% y el resto en 48 cuotas; Plus 3 = precio del plan con sus refuerzos y refuerzo final, el resto en 36 cuotas; la 1ª cuota absorbe el redondeo. Plan Normal tipo Eco: precio de lista, entrega 10% (Volvo 15%), 4 refuerzos de 4%, refuerzo final 25% en la cuota 49, sin beneficios; opción sin refuerzos anuales: los 4 refuerzos pasan a las 48 cuotas y el refuerzo final se mantiene. Plan Campo: precio Familiar 2, entrega mínima 20% con cuotas semestrales o 30% con cuotas anuales, hasta 5 años. Con bono, los refuerzos anuales de 4% se calculan sobre el precio con el bono aplicado. Los refuerzos anuales se pueden bajar (nunca más del 4%): la diferencia se suma a las cuotas o a la entrega. Cuotas, refuerzos y refuerzo final redondeados hacia abajo a dólares enteros; la diferencia se suma a la entrega. Plan Normal: se financia hasta 60 meses con o sin usado; con usado o con entrega menor a la mínima no incluye el 50% de la escritura.";
 }
 $("modelo").onchange=()=>{S.i=+$("modelo").value;onVehicle();};
 ["bonoOn","usado","sinEnt","gsOn"].forEach(id=>$(id).onchange=render);
@@ -713,6 +756,8 @@ try{const d=localStorage.getItem("cotDia");if(d)$("dia").value=d;}catch(e){}
 $("dia").addEventListener("input",()=>{try{localStorage.setItem("cotDia",$("dia").value);}catch(e){}render();});
 $("dia").addEventListener("blur",()=>{const d=parseInt(String($("dia").value).replace(/[^\d]/g,""),10);$("dia").value=d?num(d):"";});
 $("entrega").addEventListener("input",render);
+$("refIn").addEventListener("input",render);
+$("refIn").addEventListener("blur",()=>{const s=String($("refIn").value).replace(/[^\d]/g,"");$("refIn").value=s===""?"":num(+s);});
 $("entrega").addEventListener("blur",()=>{const e=parseRaw();$("entrega").value=e===null?"":num(e);});
 ["cliente","tel"].forEach(id=>$(id).addEventListener("input",render));
 $("copyBtn").onclick=()=>{
