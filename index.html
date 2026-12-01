@@ -90,6 +90,7 @@ select:focus,input:focus,button:focus-visible,a:focus-visible{outline:2px solid 
 .sheet{display:grid;gap:12px}
 .qhead{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:end;gap:8px 16px;padding:4px 2px 0}
 .qveh{font-family:var(--display);font-weight:700;font-size:20px;line-height:1.2;text-wrap:balance}
+.qcont{font-size:15px;font-weight:600;color:var(--accent);margin-top:4px}
 .qplan{display:grid;justify-items:end;gap:2px;text-align:right}
 .qplan b{font-size:15px;color:var(--accent)}
 .qplan span{font-size:12px;color:var(--muted)}
@@ -298,7 +299,7 @@ tr.sel td{font-weight:600;color:var(--accent)}
 
   <div class="sheet" id="sheet">
   <section class="qhead" aria-label="Cotización">
-    <div><span class="lbl" style="margin:0">Cotización</span><div class="qveh" id="qVeh"></div><div class="qficha" id="qFicha" hidden></div></div>
+    <div><span class="lbl" style="margin:0">Cotización</span><div class="qveh" id="qVeh"></div><div class="qcont" id="qCont" hidden></div><div class="qficha" id="qFicha" hidden></div></div>
     <div class="qplan"><b id="qPlan"></b><span id="qFecha"></span></div>
   </section>
   <section class="cards" aria-live="polite">
@@ -320,7 +321,7 @@ tr.sel td{font-weight:600;color:var(--accent)}
       <div id="sBonoBox"><span>Bono noviembre</span><b id="sBono"></b></div>
       <div id="sConBox"><span>Con el bono aplicado</span><b id="sCon" style="color:var(--accent)"></b></div>
       <div><span>Impuestos</span><b id="sIva"></b></div>
-      <div id="sIncBox"><span>Incluye</span><b id="sInc" style="font-size:14px;font-weight:600"></b></div>
+      <div id="sIncBox"><span>Financiado Incluye:</span><b id="sInc" style="font-size:14px;font-weight:600"></b></div>
     </div>
     <p class="qnote" id="qNote"></p>
   </section>
@@ -415,8 +416,8 @@ const faltaDia=v=>CUR.gs&&!CUR.dia&&!!v.b&&$("bonoOn").checked;
 const bonoNota=()=>CUR.gs&&CUR.dia?" Bono sujeto a variación de la cotización del día.":"";
 function inc(plan,plazo,r){
   if(plan==="N48")return "";
-  if(plan==="F2"||plan==="ECO"||plan==="CAMPO")return "Transferencia 100% y seguro por 1 año";
-  if(plan==="P3")return "Transferencia 100%, seguro por 3 años y mantenimiento básico por 3 años";
+  if(plan==="F2"||plan==="ECO"||plan==="CAMPO")return "Transferencia 100% y seguro por 1 año con franquicia";
+  if(plan==="P3")return "Transferencia 100%, seguro por 3 años con franquicia y mantenimiento básico por 3 años";
   if(r&&(r.conUsado||r.sinEnt||r.noEscr))return ""; // BMW Motorrad: el cliente paga 100% de la transferencia (lista 16/11/2026)
   if(plazo===0)return ""; // Contado: no incluye beneficios (pedido de Mathias 27/11/2026)
   return r&&r.escr?"50% de la escritura":"Sin el 50% de la escritura (entrega menor a la mínima)";
@@ -676,6 +677,7 @@ function render(){
   $("sBono").innerHTML=r.bono?"− "+fh(r.bono):"—";
   $("sConBox").hidden=!r.bono;$("sCon").innerHTML=fh(r.precio-r.bono);
   $("sIva").textContent=v.sinIva?"Sin IVA":"IVA incluido";
+  {const ct=r.contado?"":contadoTxt(v);$("qCont").hidden=!ct;$("qCont").textContent=ct?"Precio contado: "+ct:"";}
   const incS=inc(plan,plazo,r);$("sIncBox").hidden=!incS;$("sInc").textContent=incS;
   $("qVeh").textContent=vehiculoTxt(v);
   const ft=FT[v.anio+"|"+v.nombre];
@@ -722,6 +724,8 @@ function bloque(o){
   if(o.fin)L.push("Refuerzo final de "+fmt(o.fin)+" ("+o.finM+")");
   return L.join("\n");
 }
+// Precio contado (pedido de Mathias 1/12/2026): columna 0M de la lista con el bono de contado, siempre en US$, en todos los planes financiados
+function contadoTxt(v){if(!v.p)return "";const b=v.b&&$("bonoOn").checked?v.b[0]*v.b[1]:0;return "US$ "+num(v.p[5]-b)+(b?" (con bono)":"");}
 function precioTxt(L,nom,r){
   if(!r.bono){L.push("Precio de venta: "+fmt(r.precio));return;}
   L.push("Precio de venta: "+fmt(r.precio),"Bono noviembre: − "+fmt(r.bono),"*Con el bono aplicado: "+fmt(r.precio-r.bono)+"*");
@@ -736,11 +740,12 @@ function mensaje(v,r){
     L.push("","*Pago único: "+fmt(r.pago)+"*");
   }else{
     precioTxt(L,r.plan==="L"?"Precio":"Precio del plan",r);
+    {const ct=contadoTxt(v);if(ct)L.push("Precio contado: "+ct);}
     if(r.single)L.push("",bloque(r.sin));
     else{L.push("","*Opción 1: "+(r.t1||"sin refuerzos").toLowerCase()+"*",bloque(r.sin));
       if(r.con)L.push("","*Opción 2: "+(r.t2||"con refuerzos").toLowerCase()+"*",bloque(r.con));}
   }
-  const incT=inc(r.plan,r.plazo,r);L.push("");if(incT)L.push((r.plan==="L"&&r.plazo>0&&!r.escr?"":"Incluye: ")+incT+".");
+  const incT=inc(r.plan,r.plazo,r);L.push("");if(incT)L.push((r.plan==="L"&&r.plazo>0&&!r.escr?"":"Financiado incluye: ")+incT+".");
   L.push((CUR.gs?"Precios en guaraníes (cotización fija Gs. 7.500 por dólar), ":"Precios en dólares, ")+(v.sinIva?"sin IVA (vehículo híbrido/eléctrico)":"IVA incluido")+", sin interés.");
   if(r.bono)L.push("Bono válido para facturaciones hasta el 30/11/2026."+bonoNota());
   return L.join("\n");
