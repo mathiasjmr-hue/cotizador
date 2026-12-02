@@ -96,6 +96,8 @@ select:focus,input:focus,button:focus-visible,a:focus-visible{outline:2px solid 
 .qplan span{font-size:12px;color:var(--muted)}
 .qnote{margin:0;font-size:12px;color:var(--muted)}
 @media (max-width:600px){.qplan{justify-items:start;text-align:left}}
+.escbox{border-top:1px solid var(--line);padding-top:12px}
+.escbox h3{font-family:var(--display);font-size:15px;margin:0 0 6px}.escbox h3 small{font-weight:500;color:var(--muted);font-size:12px}
 .summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px}
 .summary div{min-width:0}
 .summary b{display:block;font-size:17px;font-variant-numeric:tabular-nums}
@@ -330,6 +332,7 @@ tr.sel td{font-weight:600;color:var(--accent)}
       <div><span>Impuestos</span><b id="sIva"></b></div>
       <div id="sIncBox"><span>Financiado Incluye:</span><b id="sInc" style="font-size:14px;font-weight:600"></b></div>
     </div>
+    <div class="escbox" id="escBox" hidden><div class="lines" id="escL"></div></div>
     <p class="qnote" id="qNote"></p>
   </section>
   </div>
@@ -430,6 +433,24 @@ function inc(plan,plazo,r){
   return r&&r.escr?"50% de la escritura":"Sin el 50% de la escritura (entrega menor a la mínima)";
 }
 // Pide la entrega: si está vacía o por debajo del mínimo, se usa el mínimo
+// Escritura (memo Garden 010/2026): monto en Gs. por rango de US$ 5.000 del precio. Motos para BMW Motorrad.
+const ESC_AUTO=[2958241,3585491,4212741,4539991,4867241,5224491,5551741,5898991,6226241,6653491,7080741,7507991,7935241,8362491,8839741,9266991,9694241,10121491,10548741,11025991,11453241,11880491,12307741,12734991,13162241,13589491,14016741,14443991,14871241,15298491,15725741,16152991,16580241,17007491,17434741,17861991];
+const ESC_MOTO=[2030296,2302400,2629650,2956900,3284150,3611400,3938650,4265900,4593150,4920400];
+const PRENDA_TC=7000;
+// Contado: 100% sin prenda, rango con el precio contado con bono. Familiar 2, Plus 3, Eco y Campo: no paga nada.
+// Normal y Normal tipo Eco financiados: rango con el precio de venta del plan (con bono); 50% si el plan incluye el 50% de la escritura, si no 100%; más la prenda.
+// Prenda = (precio de venta con bono − entrega cargada o mínima) × 0,70% + IVA 10%, a Gs. 7.000. El total (escritura + prenda) se redondea hacia arriba a miles (Mathias 2/12/2026).
+function escritura(v,r){
+  if(r.plan==="F2"||r.plan==="P3"||r.plan==="ECO"||r.plan==="CAMPO")return {nada:true};
+  const T=v.marca==="BMW MOTORRAD"?ESC_MOTO:ESC_AUTO,P=r.contado?r.precio-r.bono:r.precio-r.bono;
+  const i=Math.max(0,Math.ceil(P/5000)-1);if(i>=T.length)return {fuera:true};
+  const mitad=!r.contado&&r.plan==="L"&&!!r.escr,e0=mitad?T[i]/2:T[i];
+  const fin=r.contado?0:Math.max(P-(r.sinEnt?0:r.E||0),0),p0=r.contado?0:fin*.007*1.1*PRENDA_TC;
+  // La diferencia del redondeo se carga en la prenda para que la suma cuadre (Mathias 2/12/2026); en contado, en la escritura
+  const total=Math.ceil((e0+p0)/1000)*1000,esc=r.contado?total:Math.ceil(e0);
+  return {esc,mitad,prenda:total-esc,fin,total};
+}
+const gs=n=>"Gs. "+num(n);
 function entregaDe(Ein,min){return {E:Ein===null||Ein<min?min:Ein,low:Ein!==null&&Ein<min};}
 
 function calc(v,plan,plazo,Ein,usado){
@@ -705,6 +726,8 @@ function render(){
   {const ct=r.contado?"":contadoTxt(v);$("qCont").hidden=!ct;$("qCont").textContent=ct?"Precio contado: "+ct:"";}
   const incS=inc(plan,plazo,r);$("sIncBox").hidden=!incS;$("sInc").textContent=incS;
   $("qVeh").textContent=vehiculoTxt(v);
+  {const L=escLineas(v,r);$("escBox").hidden=!L.length;$("escL").innerHTML=L.map(([a,b,f])=>`<div${f?' style="font-weight:700"':""}><span${f?' style="color:var(--fg)"':""}>${esc(a)}</span><b>${esc(b)}</b></div>`).join("");}
+  $("qVeh").textContent=vehiculoTxt(v);
   const ft=FT[v.anio+"|"+v.nombre];
   $("ficha").hidden=!ft;$("qFicha").hidden=!ft;
   if(ft){$("fRes").textContent=ft.r;$("qFicha").textContent=ft.r;
@@ -755,6 +778,14 @@ function precioTxt(L,nom,r){
   if(!r.bono){L.push("Precio de venta: "+fmt(r.precio));return;}
   L.push("Precio de venta: "+fmt(r.precio),"Bono: − "+fmt(r.bono),"*Con el bono aplicado: "+fmt(r.precio-r.bono)+"*");
 }
+function escLineas(v,r){
+  // Al cliente solo el total, sin desglose (pedido de Mathias 2/12/2026)
+  const x=escritura(v,r);
+  if(x.nada)return [];
+  const t="Total Escritura "+(x.mitad?"50%":"100%")+(r.contado?"":" + Prenda (Aprox)");
+  if(x.fuera)return [["Total Escritura (Aprox)","consultar",1]];
+  return [[t,gs(x.total),1]];
+}
 function mensaje(v,r){
   const nom=$("cliente").value.trim();
   const ft=FT[v.anio+"|"+v.nombre];
@@ -770,6 +801,7 @@ function mensaje(v,r){
     else{L.push("","*Opción 1: "+(r.t1||"sin refuerzos").toLowerCase()+"*",bloque(r.sin));
       if(r.con)L.push("","*Opción 2: "+(r.t2||"con refuerzos").toLowerCase()+"*",bloque(r.con));}
   }
+  {const E=escLineas(v,r);if(E.length)L.push("",...E.map(([a,b,f])=>f?"*"+a+": "+b+"*":a+": "+b));}
   const incT=inc(r.plan,r.plazo,r);L.push("");if(incT)L.push((r.plan==="L"&&r.plazo>0&&!r.escr?"":"Financiado incluye: ")+incT+".");
   L.push((CUR.gs?"Precios en guaraníes (cotización fija Gs. 7.500 por dólar), ":"Precios en dólares, ")+(v.sinIva?"sin IVA (vehículo híbrido/eléctrico)":"IVA incluido")+", sin interés.");
   if(r.bono)L.push("Bono válido para facturaciones hasta el 31/12/2026."+bonoNota());
