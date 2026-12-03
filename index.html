@@ -190,7 +190,7 @@ tr.sel td{font-weight:600;color:var(--accent)}
 
   <section class="panel" id="rangoPanel" aria-label="Rango de precio" hidden>
     <div>
-      <span class="lbl">Rango de precio con bono</span>
+      <span class="lbl">Rango de precio con bono o descuento</span>
       <div class="rvals">
         <div><span class="hint" style="margin:0">Desde</span><b id="rDesdeTxt"></b></div>
         <div><span class="hint" style="margin:0">Hasta</span><b id="rHastaTxt"></b></div>
@@ -236,6 +236,9 @@ tr.sel td{font-weight:600;color:var(--accent)}
     </div>
     <label class="check bono" id="bonoBox" for="bonoOn" hidden style="text-transform:none;letter-spacing:0;font-weight:500;color:var(--fg);margin:0">
       <input type="checkbox" id="bonoOn" checked><span id="bonoTxt"></span>
+    </label>
+    <label class="check bono" id="descBox" for="descOn" hidden style="text-transform:none;letter-spacing:0;font-weight:500;color:var(--fg);margin:0">
+      <input type="checkbox" id="descOn" checked><span id="descTxt"></span>
     </label>
     <div class="ficha" id="ficha" hidden>
       <span class="lbl" style="margin:0">Ficha técnica</span>
@@ -327,8 +330,8 @@ tr.sel td{font-weight:600;color:var(--accent)}
   <section class="panel">
     <div class="summary">
       <div><span id="sPrecioL">Precio de venta</span><b id="sPrecio"></b></div>
-      <div id="sBonoBox"><span>Bono</span><b id="sBono"></b></div>
-      <div id="sConBox"><span>Con el bono aplicado</span><b id="sCon" style="color:var(--accent)"></b></div>
+      <div id="sBonoBox"><span id="sBonoL">Bono</span><b id="sBono"></b></div>
+      <div id="sConBox"><span id="sConL">Con el bono aplicado</span><b id="sCon" style="color:var(--accent)"></b></div>
       <div><span>Impuestos</span><b id="sIva"></b></div>
       <div id="sIncBox"><span>Financiado Incluye:</span><b id="sInc" style="font-size:14px;font-weight:600"></b></div>
     </div>
@@ -421,7 +424,12 @@ const psub=(v,p)=>p==="F2"&&v.f2&&v.f2.nC?v.f2.nC+" cuotas":p==="L"&&v.mx?"12 a 
 // Se lleva a "US$ a 7.500" para que el resto del cálculo no cambie: bono US$ × día / 7.500.
 // Sin cotización del día cargada NO se resta el bono en guaraníes (pedido de Mathias, para evitar errores).
 const bonoGs=b=>CUR.gs?(CUR.dia?b*CUR.dia/GS:0):b;
-function bonoUSD(v,contado){if(!v.b||!$("bonoOn").checked)return 0;return bonoGs(contado?v.b[0]*v.b[1]:v.b[0]);}
+// Descuento diciembre 2026 (pedido de Mathias 3/12/2026): solo vehículos SIN bono. 2% del precio de venta financiado (todos los planes), 1% del precio contado.
+// Se resta igual que el bono (refuerzos 4% sobre el precio con descuento; entrega mínima y refuerzo final sobre el precio sin descuento). Redondeado a dólares enteros.
+const DESC={fin:.02,cont:.01,txt:"Descuento diciembre"};
+const descAplica=v=>!v.b&&$("descOn").checked;
+const descDe=(P,contado)=>Math.round(P*(contado?DESC.cont:DESC.fin));
+function bonoUSD(v,contado,P){if(!v.b)return descAplica(v)&&P?descDe(P,contado):0;if(!$("bonoOn").checked)return 0;return bonoGs(contado?v.b[0]*v.b[1]:v.b[0]);}
 const faltaDia=v=>CUR.gs&&!CUR.dia&&!!v.b&&$("bonoOn").checked;
 const bonoNota=()=>CUR.gs&&CUR.dia?" Bono sujeto a variación de la cotización del día.":"";
 function inc(plan,plazo,r){
@@ -453,24 +461,25 @@ function escritura(v,r){
 const gs=n=>"Gs. "+num(n);
 function entregaDe(Ein,min){return {E:Ein===null||Ein<min?min:Ein,low:Ein!==null&&Ein<min};}
 
-function calc(v,plan,plazo,Ein,usado){
+function calc(v,plan,plazo,Ein,usado){const r=calc0(v,plan,plazo,Ein,usado);r.desc=!!r.bono&&!v.b;return r;}
+function calc0(v,plan,plazo,Ein,usado){
   const r={plan,plazo,warn:"",note:""};
   if(plan==="L"&&plazo===0){
-    const P0=v.p[5],b=bonoUSD(v,true),U=usado?(Ein||0):0;
+    const P0=v.p[5],b=bonoUSD(v,true,P0),U=usado?(Ein||0):0;
     r.contado=true;r.precio=P0;r.precioL="Precio contado";r.bono=b;
     r.pago=P0-b-U;if(U>P0*.5)r.warn="Al contado el usado no puede superar "+fmt(P0*.5)+" (50% del precio contado).";
     r.conUsado=usado;r.usado=U;if(r.pago<0){r.pago=0;r.warn="El usado cubre el precio total.";}
     return r;
   }
   if(plan==="L"&&S.se){
-    const n=plazo,P=v.p[IDX[n]],b=bonoUSD(v,false),fin=P-b,k=n/12,ref=ref4(P,b);
+    const n=plazo,P=v.p[IDX[n]],b=bonoUSD(v,false,P),fin=P-b,k=n/12,ref=ref4(P,b);
     Object.assign(r,{precio:P,precioL:"Precio lista "+n+" meses",bono:b,min:0,E:0,low:false,sinEnt:true,escr:false,conUsado:false});
     r.sin=Object.assign({entrega:0,n,sinEnt:true},cuotasSE(fin,n));
     r.con=Object.assign({entrega:0,n,sinEnt:true,refN:k,ref,refM:meses(k)},cuotasSE(fin-ref*k,n));
     r.total=fin;return r;
   }
   if(plan==="L"){
-    const n=plazo,P=v.p[IDX[n]],b=bonoUSD(v,false),min=Math.round(P*v.minE),E=Ein===null?min:Ein,low=E<min,fin=P-b;r.escr=!low&&!usado&&!v.noEscr;r.noEscr=!!v.noEscr;r.conUsado=usado;r.listaLow=low;
+    const n=plazo,P=v.p[IDX[n]],b=bonoUSD(v,false,P),min=Math.round(P*v.minE),E=Ein===null?min:Ein,low=E<min,fin=P-b;r.escr=!low&&!usado&&!v.noEscr;r.noEscr=!!v.noEscr;r.conUsado=usado;r.listaLow=low;
     Object.assign(r,{precio:P,precioL:"Precio lista "+n+" meses",bono:b,min,minTxt:Math.round(v.minE*100)+"% del precio sin bono",E,low});
     if(E>=fin){r.warn="La entrega cubre el precio total.";}
     const cs=fU(Math.max(fin-E,0)/n);
@@ -481,7 +490,7 @@ function calc(v,plan,plazo,Ein,usado){
   }
   if(plan==="N48"&&S.se){
     // Plan Normal sin entrega (pedido de Mathias 16/11/2026): precio de lista, 4 refuerzos de 4%, refuerzo final 25%, el resto en 48 cuotas y la 1ª absorbe el redondeo; sin beneficios
-    const T=v.p[0],b=bonoUSD(v,false),ref=ref4(T,b),fin=fU(T*.25),base=T-b-fin;
+    const T=v.p[0],b=bonoUSD(v,false,T),ref=ref4(T,b),fin=fU(T*.25),base=T-b-fin;
     Object.assign(r,{precio:T,precioL:"Precio de lista",bono:b,min:0,E:0,low:false,sinEnt:true});
     r.con=Object.assign({entrega:0,n:48,sinEnt:true,refN:4,ref,refM:meses(4),fin,finM:"cuota 49"},cuotasSE(base-4*ref,48));
     // Sin refuerzos anuales (pedido de Mathias 19/11/2026): los 4 refuerzos pasan a las cuotas; el refuerzo final se mantiene
@@ -490,7 +499,7 @@ function calc(v,plan,plazo,Ein,usado){
   }
   if(plan==="N48"){
     // Plan Normal: formato Eco sobre el precio de lista, sin beneficios
-    const T=v.p[0],b=bonoUSD(v,false),pe=v.volvo?.15:.10,min=Math.round(T*pe),{E,low}=entregaDe(Ein,min);
+    const T=v.p[0],b=bonoUSD(v,false,T),pe=v.volvo?.15:.10,min=Math.round(T*pe),{E,low}=entregaDe(Ein,min);
     const ref=ref4(T,b),fin=fU(T*.25),base=T-b-fin,Q=base-E-4*ref,c=fU(Math.max(Q,0)/48);
     Object.assign(r,{precio:T,precioL:"Precio de lista",bono:b,min,minTxt:Math.round(pe*100)+"% del precio de lista",E,low});
     if(Q>0)r.con={entrega:base-48*c-4*ref,n:48,cuota:c,refN:4,ref,refM:meses(4),fin,finM:"cuota 49"};
@@ -502,7 +511,7 @@ function calc(v,plan,plazo,Ein,usado){
   }
   if(plan==="CAMPO"){
     // Plan Campo: precio Familiar 2; semestral con 20% o anual con 30%, hasta 5 años
-    const T=v.f2?v.f2.t:Math.round(v.p[0]*1.079),b=bonoUSD(v,false),y=plazo,m20=Math.round(T*.20),m30=Math.round(T*.30);
+    const T=v.f2?v.f2.t:Math.round(v.p[0]*1.079),b=bonoUSD(v,false,T),y=plazo,m20=Math.round(T*.20),m30=Math.round(T*.30);
     const op=(minE,n,lbl)=>{const E=Ein===null||Ein<minE?minE:Ein,c=fU(Math.max(T-b-E,0)/n);return {entrega:T-b-n*c,n,cuota:c,lbl};};
     Object.assign(r,{precio:T,precioL:"Precio del plan",bono:b,min:m20,minTxt:"20% semestral, "+fmt(m30)+" (30%) anual",low:Ein!==null&&Ein<m20,anios:y,
       t1:"Cuotas semestrales",t2:"Cuotas anuales"});
@@ -511,7 +520,7 @@ function calc(v,plan,plazo,Ein,usado){
   }
   if(plan==="ECO"&&S.se&&v.p){
     // Eco sin entrega: siempre lista + 7,9% (aunque el modelo esté en la tabla Eco); refuerzo final 25%, 4 refuerzos anuales 4%, el resto en 48 cuotas y la 1ª absorbe el redondeo
-    const T=Math.round(v.p[0]*1.079),b=bonoUSD(v,false),ref=ref4(T,b),fin=fU(T*.25),base=T-b-fin;
+    const T=Math.round(v.p[0]*1.079),b=bonoUSD(v,false,T),ref=ref4(T,b),fin=fU(T*.25),base=T-b-fin;
     Object.assign(r,{precio:T,precioL:"Precio plan (lista + 7,9%)",bono:b,min:0,E:0,low:false,sinEnt:true,sistema:!v.eco});
     r.con=Object.assign({entrega:0,n:48,sinEnt:true,refN:4,ref,refM:meses(4),fin,finM:"cuota 49"},cuotasSE(base-4*ref,48));
     r.sin=Object.assign({entrega:0,n:48,sinEnt:true,fin,finM:"cuota 49"},cuotasSE(base,48));
@@ -520,7 +529,7 @@ function calc(v,plan,plazo,Ein,usado){
   // Eco con entrega menor a la mínima (regla de Mathias 7/11/2026): se permite, con lista + 7,9%, la entrega cargada, 48 cuotas, 4 refuerzos de 4% y refuerzo final 25%
   const ecoBajo=plan==="ECO"&&!!v.eco&&!!v.p&&Ein!==null&&Ein<v.eco.e;
   if(plan==="ECO"&&v.p&&(!v.eco||ecoBajo)){
-    const T=Math.round(v.p[0]*1.079),b=bonoUSD(v,false),min=v.eco?v.eco.e:Math.round(T*.10),bajo=Ein!==null&&Ein<min,E=Ein===null?min:Ein,low=false;
+    const T=Math.round(v.p[0]*1.079),b=bonoUSD(v,false,T),min=v.eco?v.eco.e:Math.round(T*.10),bajo=Ein!==null&&Ein<min,E=Ein===null?min:Ein,low=false;
     const ref=ref4(T,b),fin=fU(T*.25),base=T-b-fin;
     Object.assign(r,{precio:T,precioL:"Precio plan (lista + 7,9%)",bono:b,min,minTxt:v.eco?"entrega del plan Eco":"10% del precio del plan",E,low,bajoMin:bajo,sistema:true});
     const Qc=base-E-4*ref,cc=fU(Math.max(Qc,0)/48);
@@ -534,10 +543,10 @@ function calc(v,plan,plazo,Ein,usado){
   const p=plan==="F2"?v.f2:plan==="P3"?v.p3:v.eco;
   const n=plan==="F2"?(p.nC||60):plan==="P3"?36:48,k=n/12,fin=p.f||0,finM=plan==="P3"?"mes 37":"cuota 49";
   // Con bono, los refuerzos anuales publicados (4% del precio del plan) se recalculan al 4% del precio con el bono; la diferencia pasa a las cuotas
-  const bP=bonoUSD(v,false),refP=bP?ref4(p.t,bP):p.r,dRef=k*(p.r-refP);
+  const bP=bonoUSD(v,false,p.t),refP=bP?ref4(p.t,bP):p.r,dRef=k*(p.r-refP);
   if((plan==="F2"||plan==="P3")&&S.se){
     // Plus 3 sin entrega (supuesto): precio del plan, mismos refuerzos y refuerzo final publicados, el resto en 36 cuotas
-    const b=bonoUSD(v,false),T=p.t-b;
+    const b=bonoUSD(v,false,p.t),T=p.t-b;
     Object.assign(r,{precio:p.t,precioL:"Precio del plan",bono:b,min:0,E:0,low:false,sinEnt:true,pub:p});
     r.sin=Object.assign({entrega:0,n,sinEnt:true,fin,finM},cuotasSE(T-fin,n));
     r.con=Object.assign({entrega:0,n,sinEnt:true,refN:k,ref:refP,refM:meses(k),fin,finM},cuotasSE(T-fin-k*refP,n));
@@ -545,7 +554,7 @@ function calc(v,plan,plazo,Ein,usado){
   }
   // Familiar 2 con entrega menor a la del plan (pedido de Mathias 26/11/2026): se permite; lo que falta para llegar a la entrega del plan se suma a las cuotas (redondeadas hacia abajo a dólares enteros) y el sobrante del redondeo va a la entrega; mantiene beneficios
   const f2Bajo=plan==="F2"&&Ein!==null&&Ein<p.e;
-  const b=bonoUSD(v,false),{E,low}=f2Bajo?{E:Ein,low:false}:entregaDe(Ein,p.e),reduce=b+(E-p.e);
+  const b=bonoUSD(v,false,p.t),{E,low}=f2Bajo?{E:Ein,low:false}:entregaDe(Ein,p.e),reduce=b+(E-p.e);
   Object.assign(r,{precio:p.t,precioL:"Precio del plan",bono:b,min:p.e,minTxt:"entrega del plan",E,low,f2Bajo,pub:p});
   if(reduce===0){r.con={entrega:p.e,n,cuota:p.c,refN:k,ref:p.r,refM:meses(k),fin,finM};}
   else{const Q=n*p.c-reduce+dRef,c=fU(Math.max(Q,0)/n);r.con={entrega:E+Q-n*c,n,cuota:c,refN:k,ref:refP,refM:meses(k),fin,finM};if(Q<=0)r.warn="La entrega y el bono cubren todas las cuotas.";}
@@ -646,6 +655,8 @@ function render(){
   CUR.dia=parseInt(String($("dia").value).replace(/[^\d]/g,""),10)||0;
   $("bonoBox").hidden=!v.b;
   if(v.b)$("bonoTxt").innerHTML=(CUR.gs&&!CUR.dia?"Aplicar <b>bono US$ "+num(v.b[0])+"</b>. Cargá la cotización del día para restarlo en guaraníes.":"Aplicar <b>bono "+fmt(bonoGs(v.b[0]))+"</b>"+(v.bn?" ("+v.bn+")":"")+(CUR.gs?" (US$ "+num(v.b[0])+")":"")+(v.b[1]<1?" ("+fmt(bonoGs(v.b[0]*v.b[1]))+" al contado)":"")+". Facturando del 1 al 31/12/2026.");
+  $("descBox").hidden=!!v.b;
+  if(!v.b)$("descTxt").innerHTML="Aplicar <b>descuento diciembre</b>: 2% Financiado y 1% Contado. Vigencia del 01/12 al 31/12, Seña US$ 500";
   const plan=S.plan,plazo=plan==="L"?S.plazo:plan==="CAMPO"?S.anios:null;
   const esCont=plan==="L"&&plazo===0;
   $("gsBox").style.opacity=esCont?".45":"";$("gsOn").disabled=esCont;
@@ -709,7 +720,7 @@ function render(){
   // Tarjetas
   if(r.contado){
     $("c1t").textContent="Pago único contado";$("c1").innerHTML=fh(r.pago);
-    $("c1l").innerHTML=`<div><span>Precio de venta</span><b>${fh(r.precio)}</b></div>`+(r.bono?`<div><span>Bono</span><b>− ${fh(r.bono)}</b></div>`:"")+(r.usado?`<div><span>Usado</span><b>− ${fh(r.usado)}</b></div>`:"");
+    $("c1l").innerHTML=`<div><span>Precio de venta</span><b>${fh(r.precio)}</b></div>`+(r.bono?`<div><span>${r.desc?DESC.txt+" (1%)":"Bono"}</span><b>− ${fh(r.bono)}</b></div>`:"")+(r.usado?`<div><span>Usado</span><b>− ${fh(r.usado)}</b></div>`:"");
     $("c2t").textContent="Total del vehículo";$("c2").innerHTML=fh(r.pago+(r.usado||0));
     $("c2l").innerHTML=`<div><span>Un solo pago, sin cuotas ni refuerzos</span><b></b></div>`;
   }else{
@@ -719,6 +730,7 @@ function render(){
     else{$("c2").textContent="—";$("c2l").innerHTML="<div><span>Con esta entrega los refuerzos superan el saldo.</span></div>";}
   }
   $("c2card").hidden=!!r.single;
+  $("sBonoL").textContent=r.desc?DESC.txt+" ("+(r.contado?"1%":"2%")+")":"Bono";$("sConL").textContent=r.desc?"Con el descuento aplicado":"Con el bono aplicado";
   $("sPrecio").innerHTML=fh(r.precio);$("sBonoBox").hidden=!r.bono;
   $("sBono").innerHTML=r.bono?"− "+fh(r.bono):"—";
   $("sConBox").hidden=!r.bono;$("sCon").innerHTML=fh(r.precio-r.bono);
@@ -737,7 +749,7 @@ function render(){
     $("fSrc").textContent="Fuente: "+ft.f+". Las especificaciones pueden cambiar sin previo aviso.";}
   $("qPlan").textContent=planTitulo(v,r).replace(" (sistema Eco)","");
   const hoy=new Date();$("qFecha").textContent="Cotización del "+hoy.getDate()+"/"+(hoy.getMonth()+1)+"/"+hoy.getFullYear();
-  $("qNote").textContent=(CUR.gs?"Valores en guaraníes a cotización fija de Gs. 7.500 por US$, ":"Valores en US$, ")+(v.sinIva?"sin IVA (vehículo híbrido/eléctrico)":"IVA incluido")+", sin interés."+(r.bono?" Bono válido para facturaciones hasta el 31/12/2026."+bonoNota():"")+(CUR.dia&&!CUR.gs?" El plan es en dólares. La cuota en guaraníes es un aproximado a la cotización del día (Gs. "+num(CUR.dia)+" por US$) y está sujeta a la variación del día.":"");
+  $("qNote").textContent=(CUR.gs?"Valores en guaraníes a cotización fija de Gs. 7.500 por US$, ":"Valores en US$, ")+(v.sinIva?"sin IVA (vehículo híbrido/eléctrico)":"IVA incluido")+", sin interés."+(r.desc?" Descuento válido para facturaciones del 1 al 31/12/2026.":r.bono?" Bono válido para facturaciones hasta el 31/12/2026."+bonoNota():"")+(CUR.dia&&!CUR.gs?" El plan es en dólares. La cuota en guaraníes es un aproximado a la cotización del día (Gs. "+num(CUR.dia)+" por US$) y está sujeta a la variación del día.":"");
   // Tabla
   const rows=[];
   ps.forEach(p=>{
@@ -773,9 +785,10 @@ function bloque(o){
   return L.join("\n");
 }
 // Precio contado (pedido de Mathias 1/12/2026): columna 0M de la lista con el bono de contado, siempre en US$, en todos los planes financiados
-function contadoTxt(v){if(!v.p)return "";const b=v.b&&$("bonoOn").checked?v.b[0]*v.b[1]:0;return "US$ "+num(v.p[5]-b)+(b?" (con bono)":"");}
+function contadoTxt(v){if(!v.p)return "";if(descAplica(v)){const P=v.p[5];return "US$ "+num(P-descDe(P,true))+" (con descuento)";}const b=v.b&&$("bonoOn").checked?v.b[0]*v.b[1]:0;return "US$ "+num(v.p[5]-b)+(b?" (con bono)":"");}
 function precioTxt(L,nom,r){
   if(!r.bono){L.push("Precio de venta: "+fmt(r.precio));return;}
+  if(r.desc){L.push("Precio de venta: "+fmt(r.precio),DESC.txt+" ("+(r.contado?"1%":"2%")+"): − "+fmt(r.bono),"*Con el descuento aplicado: "+fmt(r.precio-r.bono)+"*");return;}
   L.push("Precio de venta: "+fmt(r.precio),"Bono: − "+fmt(r.bono),"*Con el bono aplicado: "+fmt(r.precio-r.bono)+"*");
 }
 function escLineas(v,r){
@@ -804,16 +817,16 @@ function mensaje(v,r){
   {const E=escLineas(v,r);if(E.length)L.push("",...E.map(([a,b,f])=>f?"*"+a+": "+b+"*":a+": "+b));}
   const incT=inc(r.plan,r.plazo,r);L.push("");if(incT)L.push((r.plan==="L"&&r.plazo>0&&!r.escr?"":"Financiado incluye: ")+incT+".");
   L.push((CUR.gs?"Precios en guaraníes (cotización fija Gs. 7.500 por dólar), ":"Precios en dólares, ")+(v.sinIva?"sin IVA (vehículo híbrido/eléctrico)":"IVA incluido")+", sin interés.");
-  if(r.bono)L.push("Bono válido para facturaciones hasta el 31/12/2026."+bonoNota());
+  if(r.desc)L.push("Descuento válido para facturaciones del 1 al 31/12/2026.");else if(r.bono)L.push("Bono válido para facturaciones hasta el 31/12/2026."+bonoNota());
   return L.join("\n");
 }
 function pie(v){
-  const base="Fuentes: listas de cada marca de septiembre y octubre 2026 (Fiat 2/7/2026, Volvo 10/9/2026 y 10/4/2026), planes Familiar 2 y Plus 3 de cada marca, Plan Eco I a IV y BMW Motorrad del 2/10/2026, BMW Motorrad del 16/11/2026 (hasta 48 meses), Mini del 24/7/2026, y bonos del memo Garden 227/2026 (facturaciones del 1 al 31/12/2026). ";
+  const base="Fuentes: listas de cada marca de septiembre y octubre 2026 (Fiat 2/7/2026, Volvo 10/9/2026 y 10/4/2026), planes Familiar 2 y Plus 3 de cada marca, Plan Eco I a IV y BMW Motorrad del 2/10/2026, BMW Motorrad del 16/11/2026 (hasta 48 meses), Mini del 24/7/2026, y bonos del memo Garden 227/2026 (facturaciones del 1 al 31/12/2026). Descuento diciembre 2026 (vehículos sin bono): 2% del precio de venta financiado y 1% del precio contado, facturación del 1 al 31/12/2026, seña US$ 500. ";
   const reglas="Plan Normal: entrega mínima "+(v.volvo?"15%":"10%")+" del precio sin bono; refuerzos opcionales de hasta 4% por año; contado: un solo pago y, con usado, la tasación se descuenta del precio contado hasta el 50%. ";
   return base+reglas+"Familiar 2, Plus 3 y Eco usan los valores publicados; si la entrega es mayor o hay bono, la diferencia baja las cuotas. Familiar 2 y Normal aceptan una entrega menor a la mínima: lo que falta se suma a las cuotas y el redondeo de las cuotas se agrega a la entrega. Modelos fuera de la tabla Eco: lista + 7,9%, entrega 10%, 4 refuerzos de 4%, refuerzo final 25% en la cuota 49. Sin entrega inicial: Eco = lista + 7,9%, refuerzo final 25%, 4 refuerzos de 4% y el resto en 48 cuotas; Plus 3 = precio del plan con sus refuerzos y refuerzo final, el resto en 36 cuotas; la 1ª cuota absorbe el redondeo. Plan Normal tipo Eco: precio de lista, entrega 10% (Volvo 15%), 4 refuerzos de 4%, refuerzo final 25% en la cuota 49, sin beneficios; opción sin refuerzos anuales: los 4 refuerzos pasan a las 48 cuotas y el refuerzo final se mantiene. Plan Campo: precio Familiar 2, entrega mínima 20% con cuotas semestrales o 30% con cuotas anuales, hasta 5 años. Con bono, los refuerzos anuales de 4% se calculan sobre el precio con el bono aplicado. Los refuerzos anuales se pueden bajar (nunca más del 4%): la diferencia se suma a las cuotas o a la entrega. Cuotas, refuerzos y refuerzo final redondeados hacia abajo a dólares enteros; la diferencia se suma a la entrega. Plan Normal: se financia hasta 60 meses con o sin usado; con usado o con entrega menor a la mínima no incluye el 50% de la escritura.";
 }
 $("modelo").onchange=()=>{S.i=+$("modelo").value;onVehicle();};
-["bonoOn","usado","sinEnt","gsOn"].forEach(id=>$(id).onchange=render);
+["bonoOn","descOn","usado","sinEnt","gsOn"].forEach(id=>$(id).onchange=render);
 try{const d=localStorage.getItem("cotDia");if(d)$("dia").value=d;}catch(e){}
 $("dia").addEventListener("input",()=>{try{localStorage.setItem("cotDia",$("dia").value);}catch(e){}render();});
 $("dia").addEventListener("blur",()=>{const d=parseInt(String($("dia").value).replace(/[^\d]/g,""),10);$("dia").value=d?num(d):"";});
@@ -841,7 +854,7 @@ function rCalc(v,code){
   const gs=CUR.gs,se=S.se;CUR.gs=false;S.se=false;
   let r;try{r=calc(v,plan,plazo,null,false);}finally{CUR.gs=gs;S.se=se;}
   const o=r.contado?null:(plan==="P3"||plan==="ECO"||plan==="N48")?(r.con||r.sin):r.sin;
-  return {precio:r.precio,con:r.precio-r.bono,bono:r.bono,o,contado:r.contado,pago:r.pago};
+  return {precio:r.precio,con:r.precio-r.bono,bono:r.bono,desc:r.desc,o,contado:r.contado,pago:r.pago};
 }
 function rItems(){
   const out=[];
@@ -877,7 +890,7 @@ function rRender(){
   const plabel=R.plan==="ANY"?null:$("rPlan").selectedOptions[0].textContent;
   $("rList").innerHTML=it.length?it.map(({v,i,x})=>{
     const tags=[];
-    if(x.bono)tags.push(`<span class="tag bn">Bono ${usd(x.bono)}</span>`);
+    if(x.bono)tags.push(`<span class="tag bn">${x.desc?"Desc. diciembre":"Bono"} ${usd(x.bono)}</span>`);
     const ps=planes(v);
     if(R.plan==="ANY"){if(ps.includes("F2"))tags.push(`<span class="tag on">Familiar 2</span>`);if(ps.includes("P3"))tags.push(`<span class="tag on">Plus 3</span>`);if(v.eco)tags.push(`<span class="tag on">Eco</span>`);}
     if(v.sinIva)tags.push(`<span class="tag">Sin IVA</span>`);
