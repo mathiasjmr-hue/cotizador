@@ -10,6 +10,25 @@ npm run dev                   # servidor local con el simulador de pagos, en htt
 npm run crear-admin -- admin@tudominio.com "clave de 12+ caracteres"
 ```
 
+## Probar todo con pagos simulados (modo demo)
+
+```
+npm run demo              # http://localhost:3000, con datos de ejemplo
+npm run demo -- --reset   # borra la demo y empieza de cero
+```
+
+En Windows también se puede hacer doble clic en `probar-demo.cmd`.
+
+La demo usa su propia base (`data/demo.db`), el simulador de pagos y estas cuentas:
+
+| Rol | Email | Contraseña |
+|---|---|---|
+| Vendedor (tienda `#/t/tienda-demo`) | `vendedor@demo.py` | `demo12345` |
+| Proveedor | `proveedor@demo.py` | `demo12345` |
+| Administrador | `admin@demo.py` | `demo-admin-12345` |
+
+Las dos cuentas ya tienen la identidad verificada y la cuenta de cobro cargada. Para que se pueda retirar enseguida, la demo libera el dinero apenas se confirma la entrega (`hold_days` 0) y baja el retiro mínimo a Gs. 50.000; los dos valores se cambian en Administración > Ajustes.
+
 ## Pantallas (`public/`)
 
 Una sola página sin dependencias ni compilación, con rutas por `#`:

@@ -89,6 +89,7 @@ function countrySelect(name = 'country', value = 'PY') {
 const ORDER_STATUS = {
   pendiente_pago: ['Esperando pago', 'warn'],
   pagado: ['Pagado · por enviar', 'info'],
+  activo: ['Pago confirmado', 'ok'],
   enviado: ['Enviado', 'info'],
   entregado: ['Entregado', 'ok'],
   rechazado: ['Pago rechazado', 'bad'],
@@ -340,6 +341,7 @@ async function viewCheckout(slug, listingId) {
 
 async function viewOrder(code) {
   const o = await api('GET', `/api/pedido/${encodeURIComponent(code)}`);
+  if (o.kind === 'suscripcion') return viewSubscriptionPayment(o);
   const steps = [
     ['Pedido creado', true],
     ['Pago confirmado', !!o.paid_at],
@@ -363,6 +365,22 @@ async function viewOrder(code) {
       : h('ol', { class: 'timeline' }, steps.map(([t, done]) => h('li', { class: done ? 'done' : null }, t))),
     confirm,
     h('p', { class: 'muted small' }, 'Guardá esta página para seguir tu pedido.'));
+}
+
+// Pago del plan Pro: no hay envío, solo se confirma la activación.
+async function viewSubscriptionPayment(o) {
+  if (o.status === 'pagado') await refreshMe();
+  const text = {
+    pendiente_pago: 'Estamos esperando la confirmación del pago.',
+    pagado: me?.plan_until ? `Tu plan Pro está activo hasta el ${fdate(me.plan_until)}.` : 'Tu plan Pro está activo.',
+    rechazado: 'El pago no se completó. Podés intentarlo de nuevo desde tu cuenta.',
+  }[o.status] ?? '';
+  return h('div', { class: 'card narrow stack' },
+    h('p', { class: 'muted small' }, `Pago ${o.code}`),
+    h('h1', null, o.item_title),
+    h('div', { class: 'row' }, statusBadge(o.status === 'pagado' ? 'activo' : o.status), h('span', null, `Total ${gs(o.total_pyg)}`)),
+    h('p', null, text),
+    h('a', { class: 'btn', href: '#/panel/cuenta' }, 'Volver a mi cuenta'));
 }
 
 async function viewSimulator(code) {
@@ -409,7 +427,7 @@ function tabs(base, items, active) {
 }
 
 async function viewPanel(tab) {
-  if (!me) await refreshMe();
+  await refreshMe(); // el plan o la verificación pueden haber cambiado (por ejemplo, tras pagar el plan Pro)
   if (!me) { go('/entrar'); return h('p'); }
   if (me.role === 'admin') { go('/admin/resumen'); return h('p'); }
   const items = me.role === 'proveedor'
@@ -580,7 +598,8 @@ async function sellerListings() {
 async function sellerSales() {
   const list = await api('GET', '/api/vendedor/pedidos');
   return table(['Fecha', 'Producto', 'Comprador', ['Total', true], ['Tu ganancia', true], 'Estado'],
-    list.map((o) => [fdate(o.created_at), `${o.qty} × ${o.item_title}`, `${o.buyer_name} (${o.buyer_country})`, gs(o.total_pyg), gs(o.seller_pyg), statusBadge(o.status)]),
+    list.map((o) => [fdate(o.created_at), `${o.qty} × ${o.item_title}`, `${o.buyer_name} (${o.buyer_country})`, gs(o.total_pyg),
+      ['pendiente_pago', 'rechazado', 'reembolsado'].includes(o.status) ? '—' : gs(o.seller_pyg), statusBadge(o.status)]),
     'Todavía no vendiste. Compartí el enlace de tu tienda para empezar.');
 }
 
