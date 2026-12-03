@@ -433,7 +433,7 @@ function bonoUSD(v,contado,P){if(!v.b)return descAplica(v)&&P?descDe(P,contado):
 const faltaDia=v=>CUR.gs&&!CUR.dia&&!!v.b&&$("bonoOn").checked;
 const bonoNota=()=>CUR.gs&&CUR.dia?" Bono sujeto a variación de la cotización del día.":"";
 function inc(plan,plazo,r){
-  if(plan==="N48")return "";
+  if(plan==="N48")return r&&r.escr?"50% de la escritura":""; // Mathias 3/12/2026
   if(plan==="F2"||plan==="ECO"||plan==="CAMPO")return "Transferencia 100% y seguro por 1 año con franquicia";
   if(plan==="P3")return "Transferencia 100%, seguro por 3 años con franquicia y mantenimiento básico por 3 años o 100.000 km";
   if(r&&(r.conUsado||r.sinEnt||r.noEscr))return ""; // BMW Motorrad: el cliente paga 100% de la transferencia (lista 16/11/2026)
@@ -446,13 +446,13 @@ const ESC_AUTO=[2958241,3585491,4212741,4539991,4867241,5224491,5551741,5898991,
 const ESC_MOTO=[2030296,2302400,2629650,2956900,3284150,3611400,3938650,4265900,4593150,4920400];
 const PRENDA_TC=7000;
 // Contado: 100% sin prenda, rango con el precio contado con bono. Familiar 2, Plus 3, Eco y Campo: no paga nada.
-// Normal y Normal tipo Eco financiados: rango con el precio de venta del plan (con bono); 50% si el plan incluye el 50% de la escritura, si no 100%; más la prenda.
+// Normal y Normal tipo Eco financiados: rango con el precio de venta del plan (con bono); 50% si el plan incluye el 50% de la escritura (sin usado, con entrega), si no 100%; más la prenda.
 // Prenda = (precio de venta con bono − entrega cargada o mínima) × 0,70% + IVA 10%, a Gs. 7.000. El total (escritura + prenda) se redondea hacia arriba a miles (Mathias 2/12/2026).
 function escritura(v,r){
   if(r.plan==="F2"||r.plan==="P3"||r.plan==="ECO"||r.plan==="CAMPO")return {nada:true};
   const T=v.marca==="BMW MOTORRAD"?ESC_MOTO:ESC_AUTO,P=r.contado?r.precio-r.bono:r.precio-r.bono;
   const i=Math.max(0,Math.ceil(P/5000)-1);if(i>=T.length)return {fuera:true};
-  const mitad=!r.contado&&r.plan==="L"&&!!r.escr,e0=mitad?T[i]/2:T[i];
+  const mitad=!r.contado&&(r.plan==="L"||r.plan==="N48")&&!!r.escr,e0=mitad?T[i]/2:T[i];
   const fin=r.contado?0:Math.max(P-(r.sinEnt?0:r.E||0),0),p0=r.contado?0:fin*.007*1.1*PRENDA_TC;
   // La diferencia del redondeo se carga en la prenda para que la suma cuadre (Mathias 2/12/2026); en contado, en la escritura
   const total=Math.ceil((e0+p0)/1000)*1000,esc=r.contado?total:Math.ceil(e0);
@@ -498,10 +498,12 @@ function calc0(v,plan,plazo,Ein,usado){
     r.total=T-b;return r;
   }
   if(plan==="N48"){
-    // Plan Normal: formato Eco sobre el precio de lista, sin beneficios
+    // Plan Normal tipo Eco: formato Eco sobre el precio de lista; incluye solo el 50% de la escritura
     const T=v.p[0],b=bonoUSD(v,false,T),pe=v.volvo?.15:.10,min=Math.round(T*pe),{E,low}=entregaDe(Ein,min);
     const ref=ref4(T,b),fin=fU(T*.25),base=T-b-fin,Q=base-E-4*ref,c=fU(Math.max(Q,0)/48);
     Object.assign(r,{precio:T,precioL:"Precio de lista",bono:b,min,minTxt:Math.round(pe*100)+"% del precio de lista",E,low});
+    // 50% de la escritura como el plan Normal: sin usado y no BMW Motorrad (Mathias 3/12/2026)
+    r.escr=!low&&!usado&&!v.noEscr;r.n48Low=low;r.noEscr=!!v.noEscr;r.conUsado=usado;
     if(Q>0)r.con={entrega:base-48*c-4*ref,n:48,cuota:c,refN:4,ref,refM:meses(4),fin,finM:"cuota 49"};
     // Sin refuerzos anuales (pedido de Mathias 19/11/2026): los 4 refuerzos pasan a las cuotas; el refuerzo final se mantiene
     const cs=fU(Math.max(base-E,0)/48);
@@ -709,10 +711,11 @@ function render(){
     $("entrega").placeholder=num(CUR.gs?r.min*GS:r.min)+" (mínimo)";
     $("minHint").textContent=(CUR.gs?"Mínimo "+fmt(r.min)+" (US$ "+num(r.min)+" × 7.500, "+r.minTxt+"). La entrega se carga en guaraníes, cualquier monto. Vacío usa el mínimo.":"Mínimo US$ "+num(r.min)+" ("+r.minTxt+"). La entrega se carga en US$. Vacío usa el mínimo.")+(plan==="F2"||plan==="L"?" Se puede cargar menos: la diferencia va a las cuotas.":"")+" Las cuotas se redondean hacia abajo y la diferencia se suma a la entrega.";
   }
-  $("usadoHint").textContent="Con usado, el plan Normal financia hasta "+(v.mx||60)+" meses y no incluye beneficios. Los otros planes los mantienen.";
+  $("usadoHint").textContent="Con usado, el plan Normal financia hasta "+(v.mx||60)+" meses y no incluye beneficios; Normal tipo Eco no incluye el 50% de la escritura. Los otros planes los mantienen.";
   const al=$("alert");let w=r.warn;const fd=faltaDia(v);
   if(fd)w="Cargá la cotización del día para aplicar el bono en guaraníes (consultar en Garden, Tipo de Cambio Compra). Hasta entonces no se puede enviar ni capturar la cotización.";
   if(!w&&r.listaLow)w="La entrega está por debajo del mínimo de "+fmt(r.min)+". Así no incluye el 50% de la escritura.";
+  else if(!w&&r.n48Low)w="La entrega cargada está por debajo del mínimo. Calculé con "+fmt(r.min)+" y no incluye el 50% de la escritura.";
   else if(!w&&r.low)w="La entrega cargada está por debajo del mínimo. Calculé con "+fmt(r.min)+".";
   else if(!w&&r.f2Bajo)w="Entrega menor a la del plan ("+fmt(r.min)+"): la diferencia se suma a las cuotas y el redondeo de las cuotas se agrega a la entrega.";
   else if(!w&&r.bajoMin)w="Entrega menor a la mínima ("+fmt(r.min)+"): se calcula con precio de lista + 7,9%, 48 cuotas, 4 refuerzos de 4% y refuerzo final de 25%.";
@@ -823,7 +826,7 @@ function mensaje(v,r){
 function pie(v){
   const base="Fuentes: listas de cada marca de septiembre y octubre 2026 (Fiat 2/7/2026, Volvo 10/9/2026 y 10/4/2026), planes Familiar 2 y Plus 3 de cada marca, Plan Eco I a IV y BMW Motorrad del 2/10/2026, BMW Motorrad del 16/11/2026 (hasta 48 meses), Mini del 24/7/2026, y bonos del memo Garden 227/2026 (facturaciones del 1 al 31/12/2026). Descuento diciembre 2026 (vehículos sin bono): 2% del precio de venta financiado y 1% del precio contado, facturación del 1 al 31/12/2026, seña US$ 500. ";
   const reglas="Plan Normal: entrega mínima "+(v.volvo?"15%":"10%")+" del precio sin bono; refuerzos opcionales de hasta 4% por año; contado: un solo pago y, con usado, la tasación se descuenta del precio contado hasta el 50%. ";
-  return base+reglas+"Familiar 2, Plus 3 y Eco usan los valores publicados; si la entrega es mayor o hay bono, la diferencia baja las cuotas. Familiar 2 y Normal aceptan una entrega menor a la mínima: lo que falta se suma a las cuotas y el redondeo de las cuotas se agrega a la entrega. Modelos fuera de la tabla Eco: lista + 7,9%, entrega 10%, 4 refuerzos de 4%, refuerzo final 25% en la cuota 49. Sin entrega inicial: Eco = lista + 7,9%, refuerzo final 25%, 4 refuerzos de 4% y el resto en 48 cuotas; Plus 3 = precio del plan con sus refuerzos y refuerzo final, el resto en 36 cuotas; la 1ª cuota absorbe el redondeo. Plan Normal tipo Eco: precio de lista, entrega 10% (Volvo 15%), 4 refuerzos de 4%, refuerzo final 25% en la cuota 49, sin beneficios; opción sin refuerzos anuales: los 4 refuerzos pasan a las 48 cuotas y el refuerzo final se mantiene. Plan Campo: precio Familiar 2, entrega mínima 20% con cuotas semestrales o 30% con cuotas anuales, hasta 5 años. Con bono, los refuerzos anuales de 4% se calculan sobre el precio con el bono aplicado. Los refuerzos anuales se pueden bajar (nunca más del 4%): la diferencia se suma a las cuotas o a la entrega. Cuotas, refuerzos y refuerzo final redondeados hacia abajo a dólares enteros; la diferencia se suma a la entrega. Plan Normal: se financia hasta 60 meses con o sin usado; con usado o con entrega menor a la mínima no incluye el 50% de la escritura.";
+  return base+reglas+"Familiar 2, Plus 3 y Eco usan los valores publicados; si la entrega es mayor o hay bono, la diferencia baja las cuotas. Familiar 2 y Normal aceptan una entrega menor a la mínima: lo que falta se suma a las cuotas y el redondeo de las cuotas se agrega a la entrega. Modelos fuera de la tabla Eco: lista + 7,9%, entrega 10%, 4 refuerzos de 4%, refuerzo final 25% en la cuota 49. Sin entrega inicial: Eco = lista + 7,9%, refuerzo final 25%, 4 refuerzos de 4% y el resto en 48 cuotas; Plus 3 = precio del plan con sus refuerzos y refuerzo final, el resto en 36 cuotas; la 1ª cuota absorbe el redondeo. Plan Normal tipo Eco: precio de lista, entrega 10% (Volvo 15%), 4 refuerzos de 4%, refuerzo final 25% en la cuota 49; incluye el 50% de la escritura (no con usado, sin entrega ni entrega menor a la mínima), sin otros beneficios; opción sin refuerzos anuales: los 4 refuerzos pasan a las 48 cuotas y el refuerzo final se mantiene. Plan Campo: precio Familiar 2, entrega mínima 20% con cuotas semestrales o 30% con cuotas anuales, hasta 5 años. Con bono, los refuerzos anuales de 4% se calculan sobre el precio con el bono aplicado. Los refuerzos anuales se pueden bajar (nunca más del 4%): la diferencia se suma a las cuotas o a la entrega. Cuotas, refuerzos y refuerzo final redondeados hacia abajo a dólares enteros; la diferencia se suma a la entrega. Plan Normal: se financia hasta 60 meses con o sin usado; con usado o con entrega menor a la mínima no incluye el 50% de la escritura.";
 }
 $("modelo").onchange=()=>{S.i=+$("modelo").value;onVehicle();};
 ["bonoOn","descOn","usado","sinEnt","gsOn"].forEach(id=>$(id).onchange=render);
